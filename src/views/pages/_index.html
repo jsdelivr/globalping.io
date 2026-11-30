@@ -3835,11 +3835,11 @@
 			document.documentElement.style.overflowAnchor = 'none';
 
 			let step = (now) => {
-				let { scrollY } = window;
+				let correction = Math.round(mapWrapper.getBoundingClientRect().bottom + window.scrollY - mapBottom);
 
 				startTime ??= now;
-				window.scrollBy(0, mapWrapper.getBoundingClientRect().bottom + scrollY - mapBottom);
-				mapBottom += window.scrollY - scrollY;
+				window.scrollBy(0, correction);
+				mapBottom += correction;
 
 				if (now - startTime < 300) {
 					mapScrollFrame = requestAnimationFrame(step);
