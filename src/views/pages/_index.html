@@ -1753,7 +1753,7 @@
 	let probesMarkers = [];
 	let probesInfoWindows = [];
 	let mapProbesClusters = [];
-	let stopKeepingMapSwitchInPlace = () => {};
+	let mapScrollFrame;
 
 	component.exports = {
 		decorators: {
@@ -3781,59 +3781,33 @@
 					console.error('Failed to fetch probes', error);
 				});
 		},
-		toggleMap (switchEl) {
+		toggleMap () {
 			let showMap = !this.get('showMap');
-			let switchTop = switchEl.getBoundingClientRect().top;
+			let mapWrapper = this.find('.gp_map-block_map-wrapper');
+			let { top, bottom } = mapWrapper.getBoundingClientRect();
 
-			stopKeepingMapSwitchInPlace();
+			cancelAnimationFrame(mapScrollFrame);
 			this.set('originalShowMap', showMap);
 			this.set('showMap', showMap);
 
-			if (!showMap) {
-				this.keepMapSwitchInPlace(switchEl, switchTop);
+			// Scrolled past the map's top, the content below the map stays in place while the map collapses.
+			if (!showMap && top < 0) {
+				this.keepContentBelowMapInPlace(mapWrapper, bottom);
 			}
 		},
-		keepMapSwitchInPlace (switchEl, switchTop) {
-			let mapWrapper = this.find('.gp_map-block_map-wrapper');
-			let controller = new AbortController();
-			let frame, timeout, mapBottom;
+		keepContentBelowMapInPlace (mapWrapper, mapBottom) {
+			let startTime;
 
-			// The results-controls switch unmounts when a finishing measurement shows the breakdown;
-			// from then on, the map's bottom edge keeps the content below the map in place.
-			let correct = () => {
-				if (!switchEl.isConnected) {
-					window.scrollBy(0, mapWrapper.getBoundingClientRect().bottom - mapBottom);
-					return;
+			let step = (now) => {
+				startTime ??= now;
+				window.scrollBy(0, mapWrapper.getBoundingClientRect().bottom - mapBottom);
+
+				if (now - startTime < 300) {
+					mapScrollFrame = requestAnimationFrame(step);
 				}
-
-				window.scrollBy(0, switchEl.getBoundingClientRect().top - switchTop);
-				mapBottom = mapWrapper.getBoundingClientRect().bottom;
 			};
 
-			let stop = () => {
-				cancelAnimationFrame(frame);
-				clearTimeout(timeout);
-				controller.abort();
-			};
-
-			let step = () => {
-				correct();
-				frame = requestAnimationFrame(step);
-			};
-
-			timeout = setTimeout(stop, 400);
-
-			mapWrapper.addEventListener('transitionend', (event) => {
-				if (event.target === mapWrapper && event.propertyName === 'height') {
-					correct();
-					stop();
-				}
-			}, { signal: controller.signal });
-
-			[ 'wheel', 'touchstart', 'keydown' ].forEach(type => window.addEventListener(type, stop, { passive: true, signal: controller.signal }));
-
-			stopKeepingMapSwitchInPlace = stop;
-			step();
+			mapScrollFrame = requestAnimationFrame(step);
 		},
 		scrollMapIntoView () {
 			let mapBlockEl = this.find('.gp_map-block');

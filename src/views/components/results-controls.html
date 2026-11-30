@@ -37,7 +37,7 @@
 					data-testid="map-switch"
 					as-tooltip="showMap ? 'Hide map' : 'Show map'"
 					aria-label="{{#if showMap}}Hide map{{else}}Show map{{/if}}"
-					on-click="toggleMap(@node)">
+					on-click="toggleMap()">
 					<img width="13" height="13" alt="" src="{{@shared.assetsHost}}/img/map-icon{{#if showMap}}.active{{/if}}.svg"/>
 				</button>
 			{{/if}}
