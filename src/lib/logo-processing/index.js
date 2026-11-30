@@ -5,10 +5,12 @@ const ALPHA_THRESHOLD = 0.1;
 const TRIM_TOLERANCE = 10;
 const DEFAULT_DOMAIN_PADDING = 10;
 const FALLBACK_PADDING_RATIO = .175;
-const MIN_FILLED_CORNERS = 3;
-const CIRCLE_COVERAGE_TARGET = .55;
-const MIN_CIRCLE_FIT_SCALE = .75;
-const ROUND_AVATAR_COVERAGE = .9;
+const DISC_EDGE_START = .85;
+const DISC_EDGE_END = .95;
+const MIN_DISC_EDGE_COVERAGE = .98;
+const DISC_SCALE = .88;
+const ROUND_COVERAGE_START = .5;
+const ROUND_COVERAGE_END = .75;
 
 /**
  * Extracts the RGBA colors of the 4 corners of the image.
@@ -42,52 +44,125 @@ const getAverageColor = (colors) => {
 };
 
 /**
- * Trims the transparent margins and scales the content toward a target share of a centered circle,
- * without going past the circle or below a fraction of the size that touches it.
- * Content that already fills the circle almost entirely is treated as a round avatar and touches the circle.
+ * Measures the visible content against the circle around its box: how far it reaches, how much of it there is,
+ * and whether it covers the edge of that circle, i.e. brings its own round or square background.
  */
-const fitInCircle = async (pixels, size, padding) => {
-	let circleRadius = (size / 2) - padding;
-
-	if (circleRadius <= 0) {
-		throw new Error('Padding is too large for the image dimensions.');
-	}
-
-	let { data, info } = await sharp(pixels.data, { raw: { width: pixels.info.width, height: pixels.info.height, channels: pixels.info.channels } })
-		.trim({ background: { r: 0, g: 0, b: 0, alpha: 0 }, threshold: TRIM_TOLERANCE })
-		.raw()
-		.toBuffer({ resolveWithObject: true });
-
+const measureInCircle = ({ data, info }, box) => {
+	let { width, height, channels } = info;
+	let centerX = box.left + (box.width / 2);
+	let centerY = box.top + (box.height / 2);
+	let boxRadius = Math.max(box.width, box.height) / 2;
 	let contentRadius = 0;
 	let contentArea = 0;
+	let edgeArea = 0;
+	let edgeCoverage = 0;
 
-	for (let y = 0; y < info.height; y++) {
-		for (let x = 0; x < info.width; x++) {
-			let alpha = data[(((y * info.width) + x) * info.channels) + 3] / 255;
+	for (let y = Math.floor(centerY - boxRadius); y < centerY + boxRadius; y++) {
+		for (let x = Math.floor(centerX - boxRadius); x < centerX + boxRadius; x++) {
+			let alpha = x < 0 || y < 0 || x >= width || y >= height ? 0 : data[(((y * width) + x) * channels) + 3] / 255;
+			let distance = Math.hypot(x + .5 - centerX, y + .5 - centerY);
+
 			contentArea += alpha;
 
 			if (alpha > ALPHA_THRESHOLD) {
-				contentRadius = Math.max(contentRadius, Math.hypot(x + .5 - (info.width / 2), y + .5 - (info.height / 2)));
+				contentRadius = Math.max(contentRadius, distance);
+			}
+
+			if (distance >= DISC_EDGE_START * boxRadius && distance < DISC_EDGE_END * boxRadius) {
+				edgeArea++;
+				edgeCoverage += alpha;
 			}
 		}
 	}
 
-	let fitScale = circleRadius / (contentRadius + Math.SQRT1_2);
-	let circleArea = Math.PI * (circleRadius ** 2);
-	let coverageScale = Math.sqrt(CIRCLE_COVERAGE_TARGET * circleArea / contentArea);
-	let scale = contentArea * (fitScale ** 2) / circleArea >= ROUND_AVATAR_COVERAGE
-		? fitScale
-		: Math.min(fitScale, Math.max(coverageScale, fitScale * MIN_CIRCLE_FIT_SCALE));
-	// faint pixels are trimmed into the content without counting towards its radius, so keep all of it on the canvas
-	scale = Math.min(scale, size / Math.max(info.width, info.height));
+	return { contentRadius, contentArea, hasFilledEdge: edgeArea > 0 && edgeCoverage >= MIN_DISC_EDGE_COVERAGE * edgeArea };
+};
+
+/**
+ * Zoom that crops the flat margin around a pattern which already reaches past the circle, e.g. a GitHub identicon.
+ * Any other content keeps its framing.
+ */
+const getFlatMarginZoom = ({ data, info }, box) => {
+	let getPixelIndex = (x, y) => ((y * info.width) + x) * info.channels;
+	let background = getPixelIndex(box.left, box.top);
+	let isBackground = idx => data[idx + 3] === 255 && [ 0, 1, 2 ].every(channel => Math.abs(data[idx + channel] - data[background + channel]) <= TRIM_TOLERANCE);
+	let centerX = box.left + (box.width / 2);
+	let centerY = box.top + (box.height / 2);
+	let contentRadius = 0;
+	let zoom = Infinity;
+
+	for (let y = box.top; y < box.top + box.height; y++) {
+		for (let x = box.left; x < box.left + box.width; x++) {
+			if (isBackground(getPixelIndex(x, y))) {
+				continue;
+			}
+
+			let offsetX = Math.abs(x + .5 - centerX);
+			let offsetY = Math.abs(y + .5 - centerY);
+			contentRadius = Math.max(contentRadius, Math.hypot(offsetX, offsetY));
+			zoom = Math.min(zoom, box.width / 2 / (offsetX + .5), box.height / 2 / (offsetY + .5));
+		}
+	}
+
+	return contentRadius > Math.min(box.width, box.height) / 2 ? Math.max(1, zoom) : 1;
+};
+
+/**
+ * Fits an avatar into a centered circle as a badge: content with its own background (photos, tiles, discs)
+ * is cut into a slightly smaller disc, and transparent logos are scaled to touch the circle,
+ * shrinking towards the disc size as they get closer to a full disc, so they all carry a similar weight.
+ */
+const processGitHubAvatar = async (imageBuffer, padding, size) => {
+	let pixels = await sharp(imageBuffer).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+
+	size = size ?? pixels.info.width;
+	padding = padding ?? 0;
+	let innerSize = size - (2 * padding);
+
+	if (innerSize <= 0) {
+		throw new Error('Padding is too large for the image dimensions.');
+	}
+
+	let { info: trimmed } = await sharp(pixels.data, { raw: { width: pixels.info.width, height: pixels.info.height, channels: pixels.info.channels } })
+		.trim({ background: { r: 0, g: 0, b: 0, alpha: 0 }, threshold: TRIM_TOLERANCE })
+		.raw()
+		.toBuffer({ resolveWithObject: true });
+
+	let box = { left: Math.abs(trimmed.trimOffsetLeft || 0), top: Math.abs(trimmed.trimOffsetTop || 0), width: trimmed.width, height: trimmed.height };
+	let { contentRadius, contentArea, hasFilledEdge } = measureInCircle(pixels, box);
+
+	// the avatar has its own background (a photo, tile, disc or identicon), so it becomes a smaller disc
+	if (hasFilledEdge) {
+		let discSize = innerSize - (2 * Math.round(innerSize * (1 - DISC_SCALE) / 2));
+		let discMargin = padding + ((innerSize - discSize) / 2);
+		let zoom = getFlatMarginZoom(pixels, box);
+		let width = Math.round(box.width / zoom);
+		let height = Math.round(box.height / zoom);
+
+		// crop the zoomed area, resize it to the disc size, cut it into a circle and add the transparent margin around it
+		return sharp(imageBuffer)
+			.extract({ left: box.left + Math.floor((box.width - width) / 2), top: box.top + Math.floor((box.height - height) / 2), width, height })
+			.resize(discSize, discSize, { fit: 'cover' })
+			.composite([{ input: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${discSize}" height="${discSize}"><circle cx="${discSize / 2}" cy="${discSize / 2}" r="${discSize / 2}"/></svg>`), blend: 'dest-in' }])
+			.extend({ top: discMargin, bottom: discMargin, left: discMargin, right: discMargin, background: { r: 0, g: 0, b: 0, alpha: 0 } })
+			.png()
+			.toBuffer();
+	}
+
+	// a transparent logo is scaled until its furthest pixel touches the circle
+	let scale = Math.min((innerSize / 2) / (contentRadius + Math.SQRT1_2), innerSize / Math.max(box.width, box.height));
+	let coverage = contentArea * (scale ** 2) / (Math.PI * ((innerSize / 2) ** 2));
+	let roundness = Math.min(1, Math.max(0, (coverage - ROUND_COVERAGE_START) / (ROUND_COVERAGE_END - ROUND_COVERAGE_START)));
+	scale *= 1 - ((1 - DISC_SCALE) * roundness);
 	// round down to the canvas parity, so the content is centered exactly and never grows past the circle
 	let fitSide = side => Math.max(1, size - (2 * Math.ceil((size - (side * scale)) / 2)));
-	let width = fitSide(info.width);
-	let height = fitSide(info.height);
+	let width = fitSide(box.width);
+	let height = fitSide(box.height);
 	let left = Math.round((size - width) / 2);
 	let top = Math.round((size - height) / 2);
 
-	return sharp(data, { raw: { width: info.width, height: info.height, channels: info.channels } })
+	return sharp(pixels.data, { raw: { width: pixels.info.width, height: pixels.info.height, channels: pixels.info.channels } })
+		.extract(box)
 		.resize(width, height, { fit: 'fill' })
 		.extend({
 			top,
@@ -141,27 +216,22 @@ const applyPadding = (sharpInstance, metadata, padding, bgColor) => {
 		});
 };
 
-const processLogo = async (imageBuffer, { padding, size, defaultPadding, trimBackground = false, fitTransparentInCircle = false, extraPaddingRatio = 0 }) => {
+const processDomainLogo = async (imageBuffer, { padding, size, extraPaddingRatio }) => {
 	let hasCustomPadding = padding !== null;
 	let sharpInstance = sharp(imageBuffer);
 
 	let metadata = await sharpInstance.metadata();
 	let originalWidth = metadata.width;
 	let aspectRatio = metadata.width / metadata.height;
-	padding = padding ?? defaultPadding;
+	padding = padding ?? DEFAULT_DOMAIN_PADDING;
 
 	let pixels = await sharp(imageBuffer).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
 	let cornerColors = getCornerColors(pixels);
 	let bgColor = getAverageColor(cornerColors);
 	let luminance = calculateLuminance(bgColor.r, bgColor.g, bgColor.b);
-	let hasFilledBackground = cornerColors.filter(color => color.a > ALPHA_THRESHOLD * 255).length >= MIN_FILLED_CORNERS;
-
-	if (fitTransparentInCircle && !hasFilledBackground) {
-		return fitInCircle(pixels, size ?? metadata.width, padding);
-	}
 
 	// if the background is light enough, trim the logo
-	if (trimBackground && (luminance >= LUMINANCE_THRESHOLD || bgColor.alpha <= ALPHA_THRESHOLD)) {
+	if (luminance >= LUMINANCE_THRESHOLD || bgColor.alpha <= ALPHA_THRESHOLD) {
 		// trim without maintaining the aspect ratio or center pixel
 		let { info: trimInfo } = await sharp(imageBuffer)
 			.trim({
@@ -235,7 +305,7 @@ const processLogo = async (imageBuffer, { padding, size, defaultPadding, trimBac
 
 const fetchLogo = url => fetch(url, { headers: { Accept: 'image/png' } });
 
-const processLogoResponse = async (response, options) => {
+const processLogoResponse = async (response, processImage) => {
 	if (!response.ok) {
 		return {
 			error: {
@@ -247,7 +317,7 @@ const processLogoResponse = async (response, options) => {
 
 	let imageBuffer = Buffer.from(await response.arrayBuffer());
 
-	return { image: await processLogo(imageBuffer, options) };
+	return { image: await processImage(imageBuffer) };
 };
 
 const processingError = { error: { status: 500, message: 'Failed to process logo' } };
@@ -264,13 +334,11 @@ module.exports.getDomainLogo = async (domain, padding, size) => {
 			response = await fetchLogo(defaultUrl);
 		}
 
-		return await processLogoResponse(response, {
+		return await processLogoResponse(response, imageBuffer => processDomainLogo(imageBuffer, {
 			padding,
 			size,
-			defaultPadding: DEFAULT_DOMAIN_PADDING,
-			trimBackground: true,
 			extraPaddingRatio: isFallback ? FALLBACK_PADDING_RATIO : 0,
-		});
+		}));
 	} catch {
 		return processingError;
 	}
@@ -280,12 +348,7 @@ module.exports.getGitHubAvatar = async (id, padding, size) => {
 	try {
 		let response = await fetchLogo(`https://img.jsdelivr.com/avatars.githubusercontent.com/u/${id}`);
 
-		return await processLogoResponse(response, {
-			padding,
-			size,
-			defaultPadding: 0,
-			fitTransparentInCircle: true,
-		});
+		return await processLogoResponse(response, imageBuffer => processGitHubAvatar(imageBuffer, padding, size));
 	} catch {
 		return processingError;
 	}
