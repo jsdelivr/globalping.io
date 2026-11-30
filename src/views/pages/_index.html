@@ -3819,23 +3819,32 @@
 			let { top, bottom } = mapWrapper.getBoundingClientRect();
 
 			cancelAnimationFrame(mapScrollFrame);
+			document.documentElement.style.overflowAnchor = '';
 			this.set('originalShowMap', showMap);
 			this.set('showMap', showMap);
 
 			// Scrolled past the map's top, the content below the map stays in place while the map collapses.
 			if (!showMap && top < 0) {
-				this.keepContentBelowMapInPlace(mapWrapper, bottom);
+				this.keepContentBelowMapInPlace(mapWrapper, bottom + window.scrollY);
 			}
 		},
 		keepContentBelowMapInPlace (mapWrapper, mapBottom) {
 			let startTime;
 
+			// Browser scroll anchoring would apply the same correction a second time.
+			document.documentElement.style.overflowAnchor = 'none';
+
 			let step = (now) => {
+				let { scrollY } = window;
+
 				startTime ??= now;
-				window.scrollBy(0, mapWrapper.getBoundingClientRect().bottom - mapBottom);
+				window.scrollBy(0, mapWrapper.getBoundingClientRect().bottom + scrollY - mapBottom);
+				mapBottom += window.scrollY - scrollY;
 
 				if (now - startTime < 300) {
 					mapScrollFrame = requestAnimationFrame(step);
+				} else {
+					document.documentElement.style.overflowAnchor = '';
 				}
 			};
 
