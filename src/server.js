@@ -27,6 +27,7 @@ const koaETag = require('@koa/etag');
 const KoaRouter = require('@koa/router');
 const koaElasticUtils = require('elastic-apm-utils').koa;
 const assetsVersion = require('./lib/assets').version;
+const getIpFromRequest = require('./lib/client-ip');
 const captureNodeResponse = require('./lib/nuxt/captureNodeResponse');
 const initializeNuxt = require('./lib/nuxt/initialize');
 
@@ -76,7 +77,11 @@ if (!isDev) {
 app.name = serverConfig.name;
 app.keys = serverConfig.keys;
 app.silent = app.env === 'production';
-app.proxy = true;
+
+app.use(async (ctx, next) => {
+	ctx.request.ip = getIpFromRequest(ctx.req);
+	return next();
+});
 
 /**
  * Set default headers.
