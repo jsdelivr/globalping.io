@@ -2649,6 +2649,8 @@
 			}
 
 			clearTimeout(this.get('runTestBtnDelayTimeout'));
+			cancelAnimationFrame(mapScrollFrame);
+			document.documentElement.style.overflowAnchor = '';
 			this.get('testReqCancelFn')?.forEach(cancel => cancel?.());
 			this.set('testReqCancelFn', []);
 		},
