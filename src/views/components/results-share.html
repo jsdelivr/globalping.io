@@ -347,7 +347,11 @@
 					let subheaderParts = [];
 					let timing = _.getGpTargetTiming(targetStats);
 
-					if (timing) {
+					if (targetStats.isFailed) {
+						subheaderParts.push({ title: 'Status', value: _.getGpFailureStatusText(targetStats.failureSource) });
+					} else if (timing === PROBE_STATUS_OFFLINE) {
+						subheaderParts.push({ title: 'Status', value: 'Probe offline' });
+					} else if (timing) {
 						subheaderParts.push({ title: 'Time', value: timing });
 					}
 
