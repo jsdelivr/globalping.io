@@ -5,6 +5,8 @@ module.exports = {
 	server: {
 		port: 13000,
 		processes: 1,
+		trustedProxies: [],
+		cloudflareSharedSecret: '',
 		host: 'https://globalping.io',
 		blogHost: 'https://jsdelivr-blog.ghost.io',
 		assetsHost: `/assets/${assetsVersion}`,
