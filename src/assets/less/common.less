@@ -412,7 +412,7 @@ body.noscroll {
 	}
 
 	&-top:before {
-		left: 50%;
+		left: var(--arrow-left, 50%);
 		bottom: 0;
 		border-bottom: 0;
 		border-top: 5px solid rgba(17, 26, 44, .9);
@@ -432,7 +432,7 @@ body.noscroll {
 	}
 
 	&-bottom:before {
-		left: 50%;
+		left: var(--arrow-left, 50%);
 		top: 0;
 		border-top: 0;
 		border-bottom: 5px solid rgba(17, 26, 44, .9);

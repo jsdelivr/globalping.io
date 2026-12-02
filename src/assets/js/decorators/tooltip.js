@@ -1,5 +1,8 @@
 const { isTouchDevice } = require('../_');
 
+const VIEWPORT_MARGIN = 4;
+const ARROW_INSET = 9;
+
 let activeTooltip = null;
 
 let tooltipDecorator = (
@@ -83,8 +86,13 @@ let tooltipDecorator = (
 			return;
 		}
 
-		tooltip.style.left = `${offsetX ? offsetX : getXPos(position)}px`;
+		let xPos = offsetX ? offsetX : getXPos(position);
+		let { left, right } = node.getBoundingClientRect();
+		let arrowLeft = Math.min(Math.max((left + right) / 2 - xPos, ARROW_INSET), tooltip.clientWidth - ARROW_INSET);
+
+		tooltip.style.left = `${xPos}px`;
 		tooltip.style.top = `${offsetY ? offsetY : getYPos(position)}px`;
+		tooltip.style.setProperty('--arrow-left', `${Math.round(arrowLeft)}px`);
 	};
 
 	let removeTooltip = () => {
@@ -164,7 +172,10 @@ let tooltipDecorator = (
 				xPos = right + 10;
 				break;
 			default:
-				xPos = left + (right - left) / 2 - tooltip.clientWidth / 2;
+				xPos = Math.min(
+					Math.max(left + (right - left) / 2 - tooltip.clientWidth / 2, VIEWPORT_MARGIN),
+					document.documentElement.clientWidth - tooltip.clientWidth - VIEWPORT_MARGIN,
+				);
 		}
 
 		return Math.round(xPos);
