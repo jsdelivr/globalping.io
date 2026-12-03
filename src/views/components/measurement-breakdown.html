@@ -77,7 +77,7 @@
 												as-custom-properties="{ '--range-min': cell.range.min, '--range-avg': cell.range.avg, '--range-max': cell.range.max, '--range-red': cell.range.red }">
 												<span class="c-measurement-breakdown_range_span"></span>
 												{{#each cell.range.markers as marker}}
-													<span class="c-measurement-breakdown_range_{{marker.name}}" title="{{marker.title}}"></span>
+													<span class="c-measurement-breakdown_range_{{marker.name}}" as-tooltip="marker.title"></span>
 												{{/each}}
 											</span>
 											<span class="c-measurement-breakdown_range-zero" aria-hidden="true">0</span>
@@ -97,11 +97,13 @@
 <script>
 	const _ = require('../../assets/js/_');
 	const customProperties = require('../../assets/js/decorators/custom-properties');
+	const tooltip = require('../../assets/js/decorators/tooltip');
 	const { addManagedListener } = require('../../assets/js/utils/listeners');
 
 	component.exports = {
 		decorators: {
 			'custom-properties': customProperties,
+			tooltip,
 		},
 		data () {
 			return {
