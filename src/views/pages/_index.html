@@ -1921,6 +1921,11 @@
 
 				return preparedTestResults.length && (!expectedTargetsCnt || actualTargetsCnt >= expectedTargetsCnt);
 			},
+			awaitingMeasurementId () {
+				let testReqParams = this.get('testReqParams');
+
+				return !!testReqParams && !testReqParams.id;
+			},
 			measurementBreakdown () {
 				let responses = this.get('realTimeTestResResponse') || [];
 
@@ -2057,11 +2062,15 @@
 
 				this.initResponseBodyCharWidth();
 
-				this.observe('sortBy', (sortBy) => {
-					app.router.replaceQueryParam('by', sortBy === DEFAULT_SORT_BY ? null : sortBy, this);
-				});
+				this.observe('sortBy sortOrder awaitingMeasurementId', () => {
+					if (this.get('awaitingMeasurementId')) {
+						return;
+					}
 
-				this.observe('sortOrder', (sortOrder) => {
+					let sortBy = this.get('sortBy');
+					let sortOrder = this.get('sortOrder');
+
+					app.router.replaceQueryParam('by', sortBy === DEFAULT_SORT_BY ? null : sortBy, this);
 					app.router.replaceQueryParam('order', sortOrder === DEFAULT_SORT_ORDER ? null : sortOrder, this);
 				});
 
@@ -2101,16 +2110,14 @@
 					if (!sortByOpts.some(opt => opt.value === sortBy)) {
 						this.set('sortBy', DEFAULT_SORT_BY);
 						this.set('sortOrder', DEFAULT_SORT_ORDER);
-						app.router.replaceQueryParam('by', null, this);
-						app.router.replaceQueryParam('order', null, this);
 					}
 				});
 
 				// persist non-default display value in the URL
-				this.observe('rawOutputMode testReqParams.type', () => {
+				this.observe('rawOutputMode testReqParams.type isInfiniteModeRes measurement awaitingMeasurementId', () => {
 					let testType = this.get('testReqParams.type');
 
-					if (!testType) {
+					if (!testType || this.get('awaitingMeasurementId')) {
 						return;
 					}
 
@@ -2126,8 +2133,10 @@
 				});
 
 				// persist non-default map value in the URL
-				this.observe('showMap', (showMap) => {
-					if (!showMap && this.get('originalShowMap')) {
+				this.observe('showMap awaitingMeasurementId', () => {
+					let showMap = this.get('showMap');
+
+					if ((!showMap && this.get('originalShowMap')) || this.get('awaitingMeasurementId')) {
 						return;
 					}
 
@@ -2181,8 +2190,8 @@
 					}
 				}, { deep: true, defer: true });
 
-				this.observe('hiddenTestResults hiddenResponseBodies preparedTestResults targetsArr collapseFromQuery', () => {
-					if (this.get('collapseFromQuery')) {
+				this.observe('hiddenTestResults hiddenResponseBodies preparedTestResults targetsArr collapseFromQuery awaitingMeasurementId', () => {
+					if (this.get('collapseFromQuery') || this.get('awaitingMeasurementId')) {
 						return;
 					}
 
@@ -2766,15 +2775,18 @@
 			}
 
 			// clear all data from the previous test, close additional options menu, show spinner, set up Map's data etc.
-			this.set('testResults', null);
-			this.set('preparedTestResults', []);
+			this.set({
+				testReqParams: { ...reqParams, target: targetsArr[0] },
+				testResults: null,
+				preparedTestResults: [],
+			});
+
 			this.set('markersData', null);
 			this.set('probesResponse', null);
 			this.set('showMeasurementOpts', false);
 			this.set('testInProgress', true);
 			this.set('measurementErrMsg', null);
 			this.set('targetsArr', targetsArr);
-			this.set('testReqParams', { ...reqParams, target: targetsArr[0] });
 			this.set('shareResFlow', false);
 			this.set('shareResHeaderData', null);
 			this.set('mobileShareResHeaderData', null);
