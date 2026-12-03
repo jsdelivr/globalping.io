@@ -3725,6 +3725,13 @@
 			this.set('modifiedMeasOptsCnt', modifiedMeasOptsCnt);
 		},
 		resetMapAndRunTest (prevProbesMeasId = null) {
+			let pendingListener = this.get('gmapsIdleListener');
+
+			// a test that is still waiting for the map is replaced, not run twice
+			if (pendingListener) {
+				google.maps.event.removeListener(pendingListener);
+			}
+
 			this.disableRunTestBtnForDelay();
 			this.get('testReqCancelFn')?.forEach(cancel => cancel?.());
 			this.set('testReqCancelFn', []);
