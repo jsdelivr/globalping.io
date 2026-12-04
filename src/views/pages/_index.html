@@ -4198,6 +4198,11 @@
 			}
 
 			requestAnimationFrame(() => {
+				// a failed follow-up measurement can reopen the results before this frame
+				if (!this.get('resultsClosed')) {
+					return;
+				}
+
 				let overlayEl = resultsEl.querySelector('.gp_map-block_results_overlay');
 				let viewResultsBtn = overlayEl.querySelector('.gp_map-block_results_overlay_button');
 
