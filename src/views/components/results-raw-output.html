@@ -2,7 +2,7 @@
 <link rel="ractive" href="./dot-loader.html" name="c-dot-loader">
 
 <div class="c-gp-results-raw-output">
-	<div class="c-gp-results-raw-output_list {{#if preparedTestResults.length <= 3}}scroll-disabled{{/if}} {{#if testInProgress}}round-bottom{{/if}}" on-scroll="@this.hideSetLocationButton(@event)">
+	<div class="c-gp-results-raw-output_list {{#if scrollableList}}scrollable {{#if preparedTestResults.length <= 3}}scroll-disabled{{/if}}{{/if}} {{#if testInProgress}}round-bottom{{/if}}">
 		{{#each preparedTestResults}}
 			<div class="c-gp-results-raw-output_list_item item-id-{{this.clientSideId}}"
 				{{#if showSetLocationButton}}
@@ -11,7 +11,7 @@
 					on-focus="@this.enableItemFocused(@event, this.clientSideId)"
 					on-blur="@this.hideSetLocationButton(@event)"
 					on-keydown="@this.headerKeydownHandler(@event, this.clientSideId)"
-					on-mouseenter="@this.showSetLocationButton(this.clientSideId)"
+					on-mouseenter="@this.showSetLocationButtonOnHover(this.clientSideId)"
 					on-mouseleave="@this.hideSetLocationButton(@event)"
 				{{/if}}
 			>
@@ -246,8 +246,8 @@
 				PROBE_OFFLINE_TEXT,
 				pendingNetworkLookups: new Set(),
 				showingNetworkLogos: false,
+				scrollableList: false,
 				resultsBlockHeightShapeSignature: null,
-				skipNextResize: false,
 				headerInfoCharWidths: null,
 				headerInfoFallbackCharWidth: 7,
 				headerInfoListWidth: 0,
@@ -291,6 +291,7 @@
 		},
 		onrender () {
 			if (!Ractive.isServer) {
+				this.rootEl = this.find('.c-gp-results-raw-output');
 				this.set('networkLookupsActive', true);
 
 				this._resizeHeaderInfoHandler = () => {
@@ -310,7 +311,6 @@
 					let targetId = hiddenTestResults.find(resId => resId === clientSideId);
 
 					if (typeof targetId === 'number') {
-						this.set('skipNextResize', true);
 						this.hideShowTestResult(targetId);
 					}
 
@@ -329,16 +329,7 @@
 					});
 				}, { deep: true, defer: true });
 
-				this.observe('hiddenTestResults', () => {
-					if (this.get('skipNextResize')) {
-						this.set('skipNextResize', false);
-						return;
-					}
-
-					this.setResultsBlockHeight({ allowShrink: false });
-				}, { deep: true, defer: true, init: false });
-
-				this.observe('hiddenResponseBodies', () => {
+				this.observe('hiddenTestResults hiddenResponseBodies', () => {
 					this.setResultsBlockHeight({ allowShrink: false });
 				}, { deep: true, defer: true, init: false });
 
@@ -349,12 +340,6 @@
 				});
 
 				this.observe('sortOrder sortBy activeTargetIdx', () => {
-					let listEl = this.find('.c-gp-results-raw-output_list');
-
-					if (listEl) {
-						listEl.scrollTop = 0;
-					}
-
 					this.recalculateHeaderInfoLayoutStates();
 				}, { init: false });
 
@@ -362,13 +347,8 @@
 					this.hideSetLocationButton(event);
 				};
 
-				this._setLocationListEl = this.find('.c-gp-results-raw-output_list');
 				listeners.addManagedListener(this, window, 'resize', this._onSetLocationViewportChange);
 				listeners.addManagedListener(this, window, 'scroll', this._onSetLocationViewportChange);
-
-				if (this._setLocationListEl) {
-					listeners.addManagedListener(this, this._setLocationListEl, 'scroll', this._onSetLocationViewportChange);
-				}
 			}
 		},
 		onunrender () {
@@ -390,29 +370,16 @@
 			if (!this.get('showSetLocationButton')) { return; }
 
 			let probeData = this.get('preparedTestResults').find(item => item.clientSideId === clientSideId);
-			let node = document.querySelector(`.item-id-${clientSideId}`);
+			let node = this.rootEl.querySelector(`.item-id-${clientSideId}`);
 			let nodeHeader = node?.querySelector('.c-gp-results-raw-output_list_item_header_info');
-			let container = this.find('.c-gp-results-raw-output');
-			let listContainer = this.find('.c-gp-results-raw-output_list');
 
 			this.set('itemFocused', false);
 
-			if (!node || !nodeHeader || !container || !listContainer) { return; }
-
-			let listRect = listContainer.getBoundingClientRect();
-			let nodeHeaderRect = nodeHeader.getBoundingClientRect();
-			let visibilityOverflowTolerancePx = 15;
-			let isNodeHeaderFullyVisible = nodeHeaderRect.top >= (listRect.top - visibilityOverflowTolerancePx)
-				&& nodeHeaderRect.bottom <= (listRect.bottom + visibilityOverflowTolerancePx);
-
-			if (!isNodeHeaderFullyVisible) {
-				this.set('floatingSetLocationButton.visible', false);
-				return;
-			}
+			if (!node || !nodeHeader) { return; }
 
 			let nodeRect = node.getBoundingClientRect();
-			let containerRect = container.getBoundingClientRect();
-			let nodeHeaderHeight = nodeHeaderRect.height;
+			let containerRect = this.rootEl.getBoundingClientRect();
+			let nodeHeaderHeight = nodeHeader.getBoundingClientRect().height;
 
 			let relativeTop = nodeRect.top - containerRect.top;
 			let relativeLeft = nodeRect.left - containerRect.left;
@@ -427,6 +394,12 @@
 				buttonTop: nodeHeaderHeight / 2 - 13,
 			});
 		},
+		// a row with keyboard focus keeps the button, also when scrolling it into view moves another row under the pointer
+		showSetLocationButtonOnHover (clientSideId) {
+			if (!this.isSetLocationFocusActive(null) || !document.activeElement.matches(':focus-visible')) {
+				this.showSetLocationButton(clientSideId);
+			}
+		},
 		hideSetLocationButtonIfMoved () {
 			let floatingSetLocationButton = this.get('floatingSetLocationButton');
 
@@ -434,11 +407,10 @@
 				return;
 			}
 
-			let node = this.find(`.item-id-${floatingSetLocationButton.clientSideId}`);
+			let node = this.rootEl.querySelector(`.item-id-${floatingSetLocationButton.clientSideId}`);
 			let nodeHeader = node?.querySelector('.c-gp-results-raw-output_list_item_header_info');
-			let container = this.find('.c-gp-results-raw-output');
 
-			if (!node || !nodeHeader || !container) {
+			if (!node || !nodeHeader) {
 				this.set('itemFocused', false);
 				this.set('floatingSetLocationButton.visible', false);
 				return;
@@ -446,7 +418,7 @@
 
 			let nodeRect = node.getBoundingClientRect();
 			let nodeHeaderRect = nodeHeader.getBoundingClientRect();
-			let containerRect = container.getBoundingClientRect();
+			let containerRect = this.rootEl.getBoundingClientRect();
 			let top = nodeRect.top - containerRect.top;
 			let left = nodeRect.left - containerRect.left - 26;
 			let height = nodeRect.height;
@@ -471,14 +443,18 @@
 				return;
 			}
 
+			let setLocationButton = this.rootEl.querySelector('.c-gp-results-raw-output_set-location');
+			let setLocationHitarea = this.rootEl.querySelector('.c-gp-results-raw-output_set-location-hitarea');
+
+			// focusing an item scrolls it into view, and its button moves with it
 			if (event?.type === 'scroll') {
-				this.set('itemFocused', false);
-				this.set('floatingSetLocationButton.visible', false);
+				if (!this.isSetLocationFocusActive(setLocationButton)) {
+					this.set('itemFocused', false);
+					this.set('floatingSetLocationButton.visible', false);
+				}
+
 				return;
 			}
-
-			let setLocationButton = this.find('.c-gp-results-raw-output_set-location');
-			let setLocationHitarea = this.find('.c-gp-results-raw-output_set-location-hitarea');
 
 			if (event?.type === 'blur' && !event.relatedTarget) {
 				requestAnimationFrame(() => {
@@ -577,6 +553,10 @@
 			return currentSignature !== previousSignature;
 		},
 		setResultsBlockHeight ({ allowShrink = true } = {}) {
+			if (!this.get('scrollableList')) {
+				return;
+			}
+
 			this.pendingResultsBlockHeightAllowShrink = this.pendingResultsBlockHeightFrame
 				? this.pendingResultsBlockHeightAllowShrink && allowShrink
 				: allowShrink;
@@ -590,13 +570,7 @@
 				this.pendingResultsBlockHeightAllowShrink = false;
 				this.pendingResultsBlockHeightFrame = null;
 
-				let listEl;
-
-				try {
-					listEl = this.find('.c-gp-results-raw-output_list');
-				} catch {
-					return;
-				}
+				let listEl = this.rootEl.querySelector('.c-gp-results-raw-output_list');
 
 				if (listEl) {
 					let currentHeight = parseFloat(listEl.style.height) || 0;
@@ -811,8 +785,8 @@
 
 			return widths;
 		},
-		recalculateHeaderInfoLayoutStates ({ allowShrink = true, updateHeight = true } = {}) {
-			let listEl = this.find('.c-gp-results-raw-output_list');
+		recalculateHeaderInfoLayoutStates ({ allowShrink = true } = {}) {
+			let listEl = this.rootEl.querySelector('.c-gp-results-raw-output_list');
 			let listWidth = listEl?.offsetWidth || 0;
 			let preparedTestResults = this.get('preparedTestResults') || [];
 			let previousListWidth = this.get('headerInfoListWidth') || 0;
@@ -869,9 +843,7 @@
 				this.set('headerInfoOverflowByResultId', overflowByResultId);
 			}
 
-			if (updateHeight) {
-				this.setResultsBlockHeight({ allowShrink });
-			}
+			this.setResultsBlockHeight({ allowShrink });
 		},
 		shouldUseOverflowLayout (result) {
 			let overflowByResultId = this.get('headerInfoOverflowByResultId') || new Set();

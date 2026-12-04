@@ -234,7 +234,7 @@
 				margin: 0 auto;
 				width: calc(100% - 48px);
 				border: 1.5px solid #e7e7ee;
-				filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .04));
+				box-shadow: 0 2px 2px rgba(0, 0, 0, .04);
 				border-radius: 8px;
 			}
 
@@ -970,6 +970,10 @@
 				&_raw-output, &_table-output {
 					width: 100%;
 				}
+
+				&_table-output {
+					will-change: transform;
+				}
 			}
 
 			&_results {
@@ -979,7 +983,7 @@
 			&_logo-dev-link {
 				position: absolute;
 				bottom: -21px;
-				right: 34px;
+				right: 24px;
 				font-size: 10.5px;
 				color: #79849a;
 				transition: color 100ms ease-in-out;

@@ -10,15 +10,6 @@
 	flex-direction: column;
 	position: relative;
 
-	.results-table-wrapper {
-		overflow-y: auto;
-		max-height: max(50vh, 320px);
-
-		@media (min-width: @screen-sm-min) {
-			max-height: fit-content;
-		}
-	}
-
 	.sort-options {
 		display: flex;
 		align-items: center;
@@ -313,6 +304,7 @@
 					@media (max-width: @screen-md-max) {
 						min-width: 0;
 						width: 100%;
+						overflow-wrap: anywhere;
 					}
 				}
 
@@ -526,6 +518,7 @@
 				&_data {
 					display: flex;
 					flex-direction: column;
+					overflow-wrap: anywhere;
 
 					>span {
 						&:nth-child(1) {

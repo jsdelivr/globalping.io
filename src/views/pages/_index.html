@@ -1727,6 +1727,10 @@
 	];
 	const ALLOWED_COLLAPSE_OPTS = [ 'all', 'none' ]; // default would be "response bodies"
 
+	const SCROLL_EDGE_OFFSET = 30;
+	const MAX_SMOOTH_SCROLL_DISTANCE = 10000;
+	const MAX_SMOOTH_SCROLL_DURATION = 1480;
+
 	const getMarkerSize = (probeCount, zoom) => {
 		let size = {
 			svgWidth: 16,
@@ -1765,6 +1769,8 @@
 	let probesInfoWindows = [];
 	let mapProbesClusters = [];
 	let mapScrollFrame;
+	let windowScrollFrame;
+
 
 	component.exports = {
 		decorators: {
@@ -1992,6 +1998,10 @@
 				}
 
 				listeners.screenWidthListener(this);
+
+				[ 'pointerdown', 'keydown', 'wheel' ].forEach(event => listeners.addManagedListener(this, document, event, () => this.stopSmoothScroll()));
+
+				this.mapBlockEl = this.find('.gp_map-block');
 			}
 		},
 		oninit () {
@@ -2365,21 +2375,13 @@
 
 					if (this.get('shareResFlow')) {
 						this.set('testInProgress', realTimeTestResResponse.some(r => r.status === 'in-progress'));
-					}
-
-					if (
+					} else if (
 						!(targetsArrLength === 1 && infiniteSwitchEnabled)
 						&& Object.values(respStatuses).length === targetsArrLength
 						&& Object.values(respStatuses).every(s => s === true)
 					) {
 						this.set('testInProgress', false);
-
-						// if it is a share-results-flow - scroll mapBlock into the view
-						if (this.get('shareResFlow')) {
-							this.scrollMapIntoView();
-						} else {
-							this.disableRunTestBtnForDelay();
-						}
+						this.disableRunTestBtnForDelay();
 					}
 
 					if (realTimeTestResResponse && realTimeTestResResponse.length) {
@@ -2641,6 +2643,10 @@
 				let measurement = this.get('measurement');
 				let location = this.get('location');
 
+				if (measurement && !_.isPhoneViewport()) {
+					this.scrollToMeasurement();
+				}
+
 				if (location && !measurement) {
 					// Wait for location-input's onrender to finish (setting swapInputs)
 					setTimeout(() => {
@@ -2671,6 +2677,7 @@
 
 			clearTimeout(this.get('runTestBtnDelayTimeout'));
 			cancelAnimationFrame(mapScrollFrame);
+			cancelAnimationFrame(windowScrollFrame);
 			document.documentElement.style.overflowAnchor = '';
 			this.get('testReqCancelFn')?.forEach(cancel => cancel?.());
 			this.set('testReqCancelFn', []);
@@ -2975,7 +2982,6 @@
 			this.set('showMeasurementOpts', false);
 		},
 		initMap () {
-			let mq = window.matchMedia('(min-width: 768px)');
 			let mapElement = this.find('#gp-map');
 
 			map = new google.maps.Map(mapElement, {
@@ -2991,7 +2997,7 @@
 				mapId: 'ce04bbf9d49b6f34',
 			});
 
-			if (mq.matches) {
+			if (!_.isPhoneViewport()) {
 				map.setCenter(MAP_CENTER_ALT);
 				map.setZoom(MAP_ZOOM_ALT);
 			}
@@ -3273,19 +3279,18 @@
 			});
 		},
 		handleSeeResults (clientSideId) {
-			let el;
-
-			if (this.get('rawOutputMode')) {
-				el = this.find(`.c-gp-results-raw-output_list_item.item-id-${clientSideId}`);
-			} else {
-				el = this.find(`.c-gp-results-table-output .results-table_row.row-num-${clientSideId}`);
-			}
-
 			// this prop will be passed to c-gp-results-raw-output in order for it to show the specific result element if it was hidden
 			this.set('scrolledToResId', clientSideId);
 
-			if (el) {
-				el.scrollIntoView({ behavior: 'smooth' });
+			let resultEl = this.mapBlockEl.querySelector(`.gp_map-block_results_content .item-id-${clientSideId}`);
+
+			if (resultEl) {
+				let elements = [ resultEl, ...resultEl.querySelectorAll('*') ];
+
+				infoWindows.forEach(iw => iw.close());
+				// comparison table rows are display: contents and have no box, so use their first cell
+				this.scrollIntoViewAtOffset(elements.find(el => el.getClientRects().length), 'start');
+				elements.find(el => el.matches('[tabindex]'))?.focus({ preventScroll: true });
 			}
 		},
 		initResponseBodyCharWidth () {
@@ -3373,6 +3378,7 @@
 			return new Promise((resolve, reject) => {
 				let cancelled = false;
 				let timeout = null;
+				let loaded = false;
 
 				let cancel = () => {
 					cancelled = true;
@@ -3523,6 +3529,12 @@
 							this.set('_measurementOgTitle', getMeasurementTitle(isInfiniteMeas ? responses.slice(0, 1) : responses));
 						}
 
+						if (isFirstShareReq && !loaded && _.isPhoneViewport()) {
+							requestAnimationFrame(() => this.scrollToMeasurement());
+						}
+
+						loaded = true;
+
 						// handle infinite test flow, once at least one probe is finished we should run measurement again
 						if (this.get('shareResFlow') === false && isInfiniteMeas && testRes.results.some(r => r.result.status === 'finished')) {
 							let infiniteMeasIds = this.get('infiniteMeasIds');
@@ -3580,8 +3592,8 @@
 								runTestBtnText: 'Run Test',
 							});
 
-							if (responseStatusCode === 404) {
-								this.scrollMapIntoView();
+							if (isFirstShareReq && !loaded && _.isPhoneViewport()) {
+								requestAnimationFrame(() => this.scrollIntoViewAtOffset(this.mapBlockEl.querySelector('.gp_map-block_results'), 'end'));
 							}
 						} else {
 							this.set('measurementErrMsg', 'An unexpected error occurred. Please try again later.');
@@ -3738,20 +3750,19 @@
 				google.maps.event.removeListener(pendingListener);
 			}
 
+			this.scrollToMeasurement();
 			this.disableRunTestBtnForDelay();
 			this.get('testReqCancelFn')?.forEach(cancel => cancel?.());
 			this.set('testReqCancelFn', []);
 			this.set('measurementsMetadata', null);
 			this.set('testInProgress', true);
 
-			let mq = window.matchMedia('(min-width: 768px)');
-
-			if (mq.matches) {
-				map.setCenter(MAP_CENTER_ALT);
-				map.setZoom(MAP_ZOOM_ALT);
-			} else {
+			if (_.isPhoneViewport()) {
 				map.setCenter(MAP_CENTER_REG);
 				map.setZoom(MAP_ZOOM_REG);
+			} else {
+				map.setCenter(MAP_CENTER_ALT);
+				map.setZoom(MAP_ZOOM_ALT);
 			}
 
 			// once zoom is ended the idle event will be fired
@@ -3876,18 +3887,60 @@
 
 			mapScrollFrame = requestAnimationFrame(step);
 		},
-		scrollMapIntoView () {
-			let mapBlockEl = this.find('.gp_map-block');
-			let mobileTestDetails = this.find('.gp_map-block_test-details');
-
-			if (mobileTestDetails?.checkVisibility?.()) {
-				mobileTestDetails.scrollIntoView({
-					behavior: 'smooth',
-				});
+		scrollToMeasurement () {
+			if (_.isPhoneViewport()) {
+				let landingEl = this.mapBlockEl.querySelector('.gp_map-block_test-details, .gp_map-block_map-wrapper');
+				this.scrollWindowTo(window.scrollY + landingEl.getBoundingClientRect().top);
 			} else {
-				mapBlockEl.scrollIntoView({
-					behavior: 'smooth',
-				});
+				this.scrollIntoViewAtOffset(this.mapBlockEl, 'start');
+			}
+		},
+		getScrollTopAtOffset (el, block) {
+			let { top, bottom } = el.getBoundingClientRect();
+
+			return window.scrollY + (block === 'start' ? top - SCROLL_EDGE_OFFSET : bottom + SCROLL_EDGE_OFFSET - window.innerHeight);
+		},
+		scrollIntoViewAtOffset (el, block) {
+			this.scrollWindowTo(this.getScrollTopAtOffset(el, block));
+		},
+		scrollWindowTo (top) {
+			cancelAnimationFrame(windowScrollFrame);
+			this.smoothScrolling = !_.prefersReducedMotion();
+
+			if (this.smoothScrolling && Math.abs(top - window.scrollY) > MAX_SMOOTH_SCROLL_DISTANCE) {
+				this.animateLongScroll(top);
+			} else {
+				window.scrollTo({ top, behavior: this.smoothScrolling ? 'smooth' : 'auto' });
+			}
+		},
+		// a longer native smooth scroll outruns rasterization and blanks the viewport, so this plays the longest one and skips the rest of the distance at its midpoint
+		animateLongScroll (top) {
+			let start = window.scrollY;
+			let direction = Math.sign(top - start);
+			let startTime;
+
+			let step = (now) => {
+				startTime ??= now;
+
+				let progress = Math.min((now - startTime) / MAX_SMOOTH_SCROLL_DURATION, 1);
+				let distance = MAX_SMOOTH_SCROLL_DISTANCE * _.easeNativeScroll(progress);
+				let position = distance < MAX_SMOOTH_SCROLL_DISTANCE / 2 ? start + direction * distance : top - direction * (MAX_SMOOTH_SCROLL_DISTANCE - distance);
+
+				window.scrollTo({ top: position, behavior: 'auto' });
+
+				if (progress < 1) {
+					windowScrollFrame = requestAnimationFrame(step);
+				}
+			};
+
+			windowScrollFrame = requestAnimationFrame(step);
+		},
+		// user input takes over, which a native smooth scroll doesn't allow
+		stopSmoothScroll () {
+			if (this.smoothScrolling) {
+				this.smoothScrolling = false;
+				cancelAnimationFrame(windowScrollFrame);
+				window.scrollTo({ top: window.scrollY, behavior: 'auto' });
 			}
 		},
 		updateMapMarkerWithIW (marker, markerData, currentMarkerIdx) {
@@ -4080,6 +4133,16 @@
 				let inputErrors = _.parseValidationErrors(err.error, isSecondTarget && targetsArr[1]);
 
 				this.set('inputErrors', inputErrors);
+
+				if (_.isPhoneViewport()) {
+					requestAnimationFrame(() => {
+						let invalidFieldEl = this.mapBlockEl.querySelector('.c-tags-input.error, .c-controlled-input_error')?.closest('.c-tags-input, .c-controlled-input');
+
+						if (invalidFieldEl) {
+							this.scrollIntoViewAtOffset(invalidFieldEl, 'start');
+						}
+					});
+				}
 
 				// open measurement options menu if it contains errors
 				if (measurementOptsErr) {
@@ -5223,7 +5286,6 @@ rtt min/avg/max/mdev = ${minTiming}/${avgTiming}/${maxTiming}/${mdev}${showRttUn
 
 			this.applyOptions();
 			this.resetMapAndRunTest();
-			this.scrollMapIntoView();
 		},
 	};
 </script>
