@@ -4441,7 +4441,8 @@
 
 				if (_.isPhoneViewport()) {
 					requestAnimationFrame(() => {
-						let invalidFieldEl = this.mapBlockEl.querySelector('.c-tags-input.error, .c-controlled-input_error')?.closest('.c-tags-input, .c-controlled-input');
+						let errorEl = this.mapBlockEl.querySelector('.c-tags-input.error, .c-controlled-input_error, .c-controlled-textarea_info_errorMsg');
+						let invalidFieldEl = errorEl?.closest('.c-tags-input, .c-controlled-input, .c-controlled-textarea') || errorEl;
 
 						if (invalidFieldEl) {
 							this.scrollIntoViewAtOffset(invalidFieldEl, 'start');
