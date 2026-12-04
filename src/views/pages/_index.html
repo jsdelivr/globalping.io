@@ -1776,7 +1776,7 @@
 
 	const clampWindowScrollTop = top => Math.max(0, Math.min(top, document.documentElement.scrollHeight - window.innerHeight));
 
-	// a rail button starts its own scroll, and Chromium drops a smooth scroll issued right after stopping one with the same target
+	// a nav button's click starts its own scroll; stopping the running one on its press would make Chromium ignore that click's scroll (e.g. pressing Scroll to bottom twice)
 	const isResultsNavPress = event => (event.type === 'pointerdown' || event.key === 'Enter' || event.key === ' ') && !!event.target.closest('.gp_map-block_results_nav button');
 
 	const getMarkerSize = (probeCount, zoom) => {
