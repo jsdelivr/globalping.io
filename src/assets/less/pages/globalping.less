@@ -261,9 +261,15 @@
 					border: 1px solid #e7e7ee;
 				}
 
-				&_share-res-msg {
-					width: auto;
-					margin-left: auto;
+				&_measurement-date {
+					margin: 0 10.5px 0 auto;
+					display: flex;
+					align-items: center;
+					column-gap: 6px;
+					color: #5c667a;
+					font-size: 12px;
+					line-height: 16px;
+					white-space: nowrap;
 				}
 			}
 
@@ -332,6 +338,7 @@
 				font-size: 14px;
 				line-height: 20px;
 				text-align: center;
+				overflow-wrap: anywhere;
 
 				@media (min-width: @screen-sm-min) {
 					display: none;
@@ -963,6 +970,10 @@
 				&_raw-output, &_table-output {
 					width: 100%;
 				}
+			}
+
+			&_results {
+				width: 100%;
 			}
 
 			&_logo-dev-link {

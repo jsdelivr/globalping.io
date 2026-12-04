@@ -97,8 +97,12 @@
 				<span></span>
 				<span></span>
 				<span></span>
-				{{#if shareResHeaderData}}
-					<span class="gp_map-block_header_share-res-msg">{{shareResHeaderData}}</span>
+				{{#if measurementCreatedAt && !measurementErrShown}}
+					<span class="gp_map-block_header_measurement-date">
+						<i class="fa fa-calendar" aria-hidden="true"></i>
+						<span class="sr-only">Measured on</span>
+						<time datetime="{{measurementCreatedAt}}">{{_.formatDateTime(measurementCreatedAt)}}</time>
+					</span>
 				{{/if}}
 			</div>
 
@@ -652,14 +656,14 @@
 				</c-gp-credits-message>
 			{{/if}}
 
-			{{#if mobileShareResHeaderData}}
+			{{#if mobileShareResHeaderData && !measurementErrShown}}
 				<p class="gp_map-block_test-details">
 					<i class="fa fa-info-circle" aria-hidden="true"></i>
-					Showing <strong>{{mobileShareResHeaderData.type}}</strong> test results for <strong>{{mobileShareResHeaderData.target}}</strong> from {{mobileShareResHeaderData.date}}.
+					Showing <strong>{{mobileShareResHeaderData.type}}</strong> test results for <strong>{{mobileShareResHeaderData.target}}</strong> from {{_.formatDateTime(measurementCreatedAt)}}.
 				</p>
 			{{/if}}
 
-			<div class="gp_map-block_map-wrapper {{#unless transitionMap}}transition-none{{/unless}} {{#unless showMap}}gp_map-block_map-wrapper_hidden{{/unless}}">
+			<div class="gp_map-block_map-wrapper {{#unless showMap}}gp_map-block_map-wrapper_hidden{{/unless}}">
 				<div id="gp-map" class="gp_map-block_map-wrapper_map"></div>
 
 				{{#if testResults}}
@@ -681,17 +685,20 @@
 				</c-gp-credits>
 			{{/if}}
 
-			{{#if measurementErrMsg && !showCreditsErrorBar}}
+			<div class="gp_map-block_results">
+				<div class="gp_map-block_results_content">
+					{{#if measurementErrShown}}
 				<div class="gp_map-block_test-output with-padding">
 					<div class="gp_map-block_test-output_fail-msg">
 						<img width="56"
 							height="56"
+									alt=""
 							src="{{@shared.assetsHost}}/img/fail-icon-big.svg">
 
-						<p>{{{measurementErrMsg}}}</p>
+								<p role="alert">{{{measurementErrMsg}}}</p>
 					</div>
 				</div>
-			{{elseif testResults && (rawOutputMode || allTargetsResultsPrepared)}}
+					{{elseif resultsOutputShown}}
 				{{#if measurementBreakdown}}
 					<c-measurement-breakdown
 						breakdown="{{measurementBreakdown}}"
@@ -765,6 +772,7 @@
 						<div class="gp_map-block_test-output_info_text">
 							<img width="56"
 								height="56"
+										alt=""
 								src="{{@shared.assetsHost}}/img/bulb-icon.svg">
 
 							<p>
@@ -778,12 +786,15 @@
 					</div>
 				</div>
 			{{/if}}
+				</div>
+			</div>
+
 			{{#if testInProgress || testReqParams.id}}
 				<c-gp-results-share
 					testReqParams="{{testReqParams}}"
 					measurementsMetadata="{{measurementsMetadata}}"
 					realTimeTestResResponse="{{realTimeTestResResponse}}"
-					expectedTargetsCnt="{{targetsArr.length || qsMeasurementIdsArr.length}}"
+					expectedTargetsCnt="{{expectedTargetsCnt}}"
 					isInfiniteModeRes="{{isInfiniteModeRes}}"
 					isTestStopped="{{isTestStopped}}"
 					testInProgress="{{testInProgress}}"
@@ -1777,8 +1788,6 @@
 					...INITIAL_MAIN_OPTS_VALUES,
 				},
 				showMap: true,
-				originalShowMap: true,
-				transitionMap: true,
 				infiniteSwitchEnabled: false,
 				showMeasurementOpts: false,
 				dnsTypesList: [ 'A', 'AAAA', 'ANY', 'CNAME', 'DNSKEY', 'DS', 'MX', 'NS', 'NSEC', 'PTR', 'RRSIG', 'SOA', 'TXT', 'SRV', 'SVCB' ],
@@ -1812,8 +1821,8 @@
 				scrolledToResId: null,
 				modifiedMeasOptsCnt: 0,
 				appliedMeasOpts: {},
-				shareResHeaderData: null,
 				mobileShareResHeaderData: null,
+				measurementCreatedAt: null,
 				runTestBtnText: 'Run Test',
 				testReqParams: null,
 				probesResponse: null,
@@ -1912,11 +1921,22 @@
 
 				return true;
 			},
+			expectedTargetsCnt () {
+				let sharedMeasurementsCnt = this.get('qsMeasurementIdsArr').length;
+
+				return !this.get('isInfiniteModeRes') && sharedMeasurementsCnt > 1 ? sharedMeasurementsCnt : this.get('targetsArr').length;
+			},
+			measurementErrShown () {
+				return !!this.get('measurementErrMsg') && !this.get('showCreditsErrorBar');
+			},
+			resultsOutputShown () {
+				return !!this.get('testResults')
+					&& !!(this.get('rawOutputMode') || this.get('allTargetsResultsPrepared'))
+					&& !this.get('measurementErrShown');
+			},
 			allTargetsResultsPrepared () {
 				let preparedTestResults = this.get('preparedTestResults') || [];
-				let expectedTargetsCnt = this.get('isInfiniteModeRes') || this.get('qsMeasurementIdsArr.length') <= 1
-					? this.get('targetsArr.length')
-					: this.get('qsMeasurementIdsArr.length');
+				let expectedTargetsCnt = this.get('expectedTargetsCnt');
 				let actualTargetsCnt = preparedTestResults[0]?.statsPerTarget?.length || 0;
 
 				return preparedTestResults.length && (!expectedTargetsCnt || actualTargetsCnt >= expectedTargetsCnt);
@@ -2018,7 +2038,6 @@
 
 				if (map === 'hidden') {
 					this.set('showMap', false);
-					this.set('originalShowMap', false);
 				}
 
 				let nonDefaultDisplayValue = isMultiEpMeas || isInfiniteMeas ? 'raw' : 'table';
@@ -2136,7 +2155,7 @@
 				this.observe('showMap awaitingMeasurementId', () => {
 					let showMap = this.get('showMap');
 
-					if ((!showMap && this.get('originalShowMap')) || this.get('awaitingMeasurementId')) {
+					if (this.get('awaitingMeasurementId')) {
 						return;
 					}
 
@@ -2344,6 +2363,10 @@
 					let infiniteSwitchEnabled = this.get('infiniteSwitchEnabled');
 					let targetsArrLength = this.get('targetsArr').length;
 
+					if (this.get('shareResFlow')) {
+						this.set('testInProgress', realTimeTestResResponse.some(r => r.status === 'in-progress'));
+					}
+
 					if (
 						!(targetsArrLength === 1 && infiniteSwitchEnabled)
 						&& Object.values(respStatuses).length === targetsArrLength
@@ -2516,7 +2539,7 @@
 				// check the statuses of probes in the measurement and stop measurement if all of them are failed
 				this.observe('testResults', (testResults) => {
 					for (let i in testResults) {
-						if (this.get('testInProgress') && this.get('isInfiniteModeRes') && testResults[i].every(r => r.result.status === PROBE_STATUS_FAILED)) {
+						if (this.get('testInProgress') && !this.get('shareResFlow') && this.get('isInfiniteModeRes') && testResults[i].every(r => r.result.status === PROBE_STATUS_FAILED)) {
 							this.stopCurrentTest();
 
 							return;
@@ -2595,17 +2618,6 @@
 
 					if (prevProbesMeasId && !testInProgress) {
 						this.handleDropDownRunTestBtnNav();
-					}
-				});
-
-				this.observe('showMap', (newValue) => {
-					if (!newValue && this.get('originalShowMap')) {
-						this.set('transitionMap', false);
-					} else {
-						// using a deferred observer somehow isn't sufficient here
-						setTimeout(() => {
-							this.set('transitionMap', true);
-						}, 100);
 					}
 				});
 			}
@@ -2690,6 +2702,7 @@
 			this.set('activeTestRunId', nextTestRunId);
 			this.get('testReqCancelFn')?.forEach(cancel => cancel?.());
 			this.set('testReqCancelFn', []);
+			this.set('qsMeasurementIdsArr', []);
 			this.set('testInProgress', false);
 			this.set('isTestStopped', true);
 
@@ -2788,8 +2801,9 @@
 			this.set('measurementErrMsg', null);
 			this.set('targetsArr', targetsArr);
 			this.set('shareResFlow', false);
-			this.set('shareResHeaderData', null);
+			this.set('qsMeasurementIdsArr', []);
 			this.set('mobileShareResHeaderData', null);
+			this.set('measurementCreatedAt', null);
 			this.set('realTimeTestResResponse', null);
 			this.set('activeTargetIdx', 0);
 			this.set('measurementsMetadata', null);
@@ -2891,7 +2905,6 @@
 
 						this.getTestMeasurementById({ measurementId: res.response.id, testRunId });
 						this.getTestMeasurementById({ measurementId: res1.response.id, resNumber: 1, testRunId });
-						this.set('showMap', this.get('originalShowMap'));
 
 						// Update the URL without creating a new history entry.
 						app.router.replaceQueryParam('measurement', `${this.get('measurement')},${res1.response.id}`);
@@ -2900,8 +2913,6 @@
 						if (!this.isActiveTestRun(testRunId)) {
 							return;
 						}
-
-						this.set('showMap', this.get('originalShowMap'));
 
 						this.getTestMeasurementById({ measurementId: res.response.id, testRunId }).then(() => {
 							if (!this.isActiveTestRun(testRunId)) {
@@ -2914,7 +2925,6 @@
 					});
 				} else {
 					this.getTestMeasurementById({ measurementId: res.response.id, testRunId });
-					this.set('showMap', this.get('originalShowMap'));
 				}
 			}).catch((err) => {
 				if (!this.isActiveTestRun(testRunId)) {
@@ -3385,17 +3395,17 @@
 
 						let ipVersion = testRes.measurementOptions?.ipVersion;
 
+						if (Number(resNumber) === 0) {
+							this.set('measurementCreatedAt', testRes.createdAt);
+						}
+
 						if (isShareResCase) {
 							let currentTargets = this.get('mainOptions.target');
 							let currTargetsArr = _.removeDuplicatedTargets(currentTargets ? currentTargets.split(',') : []);
 							let updTargetsArr = currTargetsArr.indexOf(testRes.target) < 0 ? [ ...currTargetsArr, testRes.target ] : currTargetsArr;
 
 							this.set('mainOptions.target', updTargetsArr.join(','));
-
-							// if infinite measurement we need to set targetsArr ASAP since we know there is only one target
-							if (isInfiniteMeas) {
-								this.set('targetsArr', updTargetsArr);
-							}
+							this.set('targetsArr', updTargetsArr);
 
 							// only the first target's response returns locations
 							if (isFirstShareReq) {
@@ -3412,48 +3422,40 @@
 								this.set('mainOptions.location', magicValue);
 							}
 
-							if (isLastShareReq) {
-								this.set('targetsArr', updTargetsArr);
-								this.set('shareResHeaderData', `Showing results from ${_.formatDateTime(new Date(testRes.createdAt))}`);
-								this.set('mainOptions.type', this.translateTestTypeName(testRes.type));
-								this.set('mainOptions.limit', testRes.limit || DEFAULT_LIMIT);
+							this.set('mainOptions.type', this.translateTestTypeName(testRes.type));
+							this.set('mainOptions.limit', testRes.limit || DEFAULT_LIMIT);
 
-								this.set('mobileShareResHeaderData', {
-									date: _.formatDateTime(new Date(testRes.createdAt)),
-									target: updTargetsArr.join(', '),
-									type: this.translateTestTypeName(testRes.type),
-								});
+							this.set('mobileShareResHeaderData', {
+								target: updTargetsArr.join(', '),
+								type: this.translateTestTypeName(testRes.type),
+							});
 
-								// handle map max timing for HTTP measurement
-								if (testRes.type.toLowerCase() === 'http') {
-									this.set('probesMaxTiming', 1000);
+							// handle map max timing for HTTP measurement
+							if (testRes.type.toLowerCase() === 'http') {
+								this.set('probesMaxTiming', 1000);
+							}
+
+							// ipVersion (target ip-type-switch) came with the measurementOptions but should be treated as the mainOptions
+							if (testRes.measurementOptions?.ipVersion) {
+								// if there is one target and it has IPv6 format (not a domain name) we shouldn't set ipVersion
+								if (updTargetsArr.length !== 1 || !ipRegex.v6({ exact: true, allowBrackets: true }).test(updTargetsArr[0])) {
+									this.set('mainOptions.ipVersion', testRes.measurementOptions.ipVersion);
 								}
 
-								// ipVersion (target ip-type-switch) came with the measurementOptions but should be treated as the mainOptions
-								if (testRes.measurementOptions?.ipVersion) {
-									// if there is one target and it has IPv6 format (not a domain name) we shouldn't set ipVersion
-									if (updTargetsArr.length !== 1 || !ipRegex.v6({ exact: true, allowBrackets: true }).test(updTargetsArr[0])) {
-										this.set('mainOptions.ipVersion', testRes.measurementOptions.ipVersion);
-									}
+								delete testRes.measurementOptions.ipVersion;
+							}
 
-									delete testRes.measurementOptions.ipVersion;
-								}
+							let defaultAPIOpts = this.getDefaultAPIMeasOptsByTestName(testRes.type);
+							let combinedOptions = _.deepExtend({}, defaultAPIOpts, testRes.measurementOptions);
+							let receivedInitPresetOpts = this.filterForInitPresetOpts(defaultAPIOpts, combinedOptions);
+							let receivedNotPresetOpts = this.filterForNotPresetOpts(defaultAPIOpts, combinedOptions);
 
-								let defaultAPIOpts = this.getDefaultAPIMeasOptsByTestName(testRes.type);
-								let combinedOptions = _.deepExtend({}, defaultAPIOpts, testRes.measurementOptions);
-								let receivedInitPresetOpts = this.filterForInitPresetOpts(defaultAPIOpts, combinedOptions);
-								let receivedNotPresetOpts = this.filterForNotPresetOpts(defaultAPIOpts, combinedOptions);
+							this.set('notAppliedOpts', receivedNotPresetOpts);
+							this.set(`${testRes.type.toLowerCase()}Opts`, receivedInitPresetOpts);
+							this.applyOptions();
 
-								this.set('notAppliedOpts', receivedNotPresetOpts);
-								this.set(`${testRes.type.toLowerCase()}Opts`, receivedInitPresetOpts);
-								this.applyOptions();
-
-								if (!isInfiniteMeas) {
-									this.set('runTestBtnText', 'Run Again');
-								}
-
-								// clear qsMeasurementIdsArr so the mainOptions.type observer could work now
-								this.set('qsMeasurementIdsArr', []);
+							if (!isInfiniteMeas) {
+								this.set('runTestBtnText', 'Run Again');
 							}
 						}
 
@@ -3512,6 +3514,11 @@
 						this.set(`realTimeTestResResponse[${resNumber}]`, testResUpd);
 
 						if (isShareResCase) {
+							// clear qsMeasurementIdsArr so the mainOptions.type observer could work now
+							if (isLastShareReq) {
+								this.set('qsMeasurementIdsArr', []);
+							}
+
 							let responses = this.get('realTimeTestResResponse').filter(Boolean);
 							this.set('_measurementOgTitle', getMeasurementTitle(isInfiniteMeas ? responses.slice(0, 1) : responses));
 						}
@@ -3565,22 +3572,21 @@
 						}
 
 						if (isShareResCase) {
-							let errorMessage = responseStatusCode === 404
-								? 'This measurement has expired!'
-								: 'An unexpected error occurred. Please try again later.';
-
-							this.set('shareResHeaderData', errorMessage);
-							this.set('runTestBtnText', 'Run Test');
+							this.set({
+								measurementErrMsg: responseStatusCode === 404
+									? 'This measurement has expired or is no longer available.'
+									: 'Unable to load this measurement. Please try again later.',
+								prevProbesMeasId: null,
+								runTestBtnText: 'Run Test',
+							});
 
 							if (responseStatusCode === 404) {
 								this.scrollMapIntoView();
 							}
-
-							reject(e);
-							return;
+						} else {
+							this.set('measurementErrMsg', 'An unexpected error occurred. Please try again later.');
 						}
 
-						this.set('measurementErrMsg', 'An unexpected error occurred. Please try again later.');
 						resolve();
 					}).finally(() => {
 						if (!cancelled && this.isActiveTestRun(testRunId)) {
@@ -3841,7 +3847,6 @@
 
 			cancelAnimationFrame(mapScrollFrame);
 			document.documentElement.style.overflowAnchor = '';
-			this.set('originalShowMap', showMap);
 			this.set('showMap', showMap);
 
 			// Scrolled past the map's top, the content below the map stays in place while the map collapses.
@@ -3956,7 +3961,9 @@
 			});
 		},
 		async getMultipleTestMeasurementById (idsArr, isInfiniteMeas = false) {
-			for (let i = 0; i < idsArr.length; i++) {
+			let testRunId = this.get('activeTestRunId');
+
+			for (let i = 0; i < idsArr.length && this.isActiveTestRun(testRunId); i++) {
 				await this.getTestMeasurementById({
 					measurementId: idsArr[i],
 					resNumber: i,
@@ -3964,6 +3971,7 @@
 					isFirstShareReq: i === 0,
 					isLastShareReq: idsArr.length - 1 === i,
 					isInfiniteMeas,
+					testRunId,
 				});
 			}
 		},
@@ -4001,7 +4009,6 @@
 				};
 
 				this.getTestMeasurementById({ measurementId: res.response.id, resNumber, isInfiniteMeas, reqParams: updReqParams, testRunId });
-				this.set('showMap', this.get('originalShowMap'));
 			}).catch((err) => {
 				if (!this.isActiveTestRun(testRunId)) {
 					return;
@@ -4067,9 +4074,8 @@
 					this.set('showCreditsErrorBar', true);
 				} else {
 					this.set('showCreditsData', false);
-					this.set('showMap', false);
 				}
-			} else if (err.error.type === 'validation_error') {
+			} else if (err.error?.type === 'validation_error') {
 				let measurementOptsErr = Object.keys(err.error.params || {}).some(key => key.split('.')[0] === 'measurementOptions');
 				let inputErrors = _.parseValidationErrors(err.error, isSecondTarget && targetsArr[1]);
 
@@ -4080,8 +4086,7 @@
 					this.set('showMeasurementOpts', true);
 				}
 			} else {
-				this.set('measurementErrMsg', err.error.message);
-				this.set('showMap', false);
+				this.set('measurementErrMsg', err.error?.message || 'An unexpected error occurred. Please try again later.');
 			}
 		},
 		reUseProbesRunTest () {
