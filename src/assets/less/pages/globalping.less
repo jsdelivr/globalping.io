@@ -1,5 +1,32 @@
 @import "../variables.less";
 
+@keyframes gp-results-expand {
+	from {
+		clip-path: inset(0 0 calc(100% - 220px));
+	}
+
+	to {
+		clip-path: inset(0 0 calc(100% - 220px - 100vh));
+	}
+}
+
+@keyframes gp-results-overlay-fade {
+	to {
+		opacity: 0;
+	}
+}
+
+@keyframes gp-results-appear {
+	from {
+		opacity: 0;
+	}
+}
+
+:root:has(.gp_map-block_results_preview) {
+	// stylelint-disable-next-line plugin/no-unsupported-browser-features
+	overflow-anchor: none;
+}
+
 .p-globalping {
 	font-family: Lexend, sans-serif;
 	font-style: normal;
@@ -977,7 +1004,171 @@
 			}
 
 			&_results {
+				position: relative;
 				width: 100%;
+
+				&_content {
+					&:focus {
+						outline: none;
+					}
+				}
+
+				&_expanding {
+					> .gp_map-block_results_content {
+						animation: gp-results-expand .42s cubic-bezier(.16, 1, .3, 1);
+					}
+
+					> .gp_map-block_results_overlay {
+						animation: gp-results-overlay-fade .18s ease-out forwards;
+					}
+
+					> .gp_map-block_results_nav-rail, ~ .c-gp-results-share, ~ .gp_map-block_logo-dev-link {
+						animation: gp-results-appear .2s ease-out .2s both;
+					}
+				}
+
+				&_preview {
+					max-height: 220px;
+					overflow: clip;
+					transition: max-height .42s cubic-bezier(.16, 1, .3, 1);
+					border-bottom: 1px solid #e7e7ee;
+
+					> .gp_map-block_results_content {
+						isolation: isolate;
+					}
+
+					.c-gp-results-controls, .c-measurement-breakdown_header {
+						opacity: .6;
+					}
+
+					@media (min-width: @screen-sm-min) {
+						border-bottom: none;
+						border-radius: 0 0 6px 6px;
+					}
+				}
+
+				&_nav-rail {
+					position: absolute;
+					inset: 0;
+					z-index: 1;
+					display: flex;
+					flex-direction: column;
+					justify-content: flex-end;
+					align-items: center;
+					pointer-events: none;
+					// stylelint-disable-next-line plugin/no-unsupported-browser-features
+					overflow-anchor: none;
+
+					@media (min-width: @screen-sm-min) {
+						left: auto;
+						right: -23px;
+						justify-content: center;
+					}
+
+					@media (min-width: 1436px) {
+						right: -56.5px;
+					}
+
+					@media (max-width: @screen-xs-max) {
+						bottom: -3px;
+
+						~ .gp_map-block_results_content {
+							padding-bottom: 60px;
+						}
+					}
+				}
+
+				&_nav {
+					position: sticky;
+					bottom: 5px;
+					display: flex;
+					padding: 2px;
+					border: 1.5px solid #e7e7ee;
+					border-radius: 999px;
+					background: #fff;
+					box-shadow: 0 4px 12px rgba(23, 35, 59, .05);
+					pointer-events: auto;
+
+					@media (min-width: @screen-sm-min) {
+						top: calc(50% - 57.5px);
+						bottom: calc(50% - 57.5px);
+						flex-direction: column;
+					}
+
+					button {
+						display: flex;
+						align-items: center;
+						justify-content: center;
+						width: 36px;
+						height: 36px;
+						padding: 0;
+						border: none;
+						border-radius: 50%;
+						background: transparent;
+						color: #17233a;
+						transition: all .15s ease-out;
+
+						@media (max-width: @screen-xs-max) {
+							scroll-margin-block: -30px;
+						}
+
+						@media (hover: hover) {
+							&:hover {
+								background-color: #f3f5f6;
+							}
+						}
+
+						&:active {
+							transform: scale(.92);
+						}
+
+						&:focus {
+							outline: none;
+						}
+
+						&:focus-visible {
+							box-shadow: inset 0 0 0 2px rgba(23, 212, 167, .48);
+						}
+					}
+				}
+
+				&_overlay {
+					position: absolute;
+					inset: 50px 0 0;
+					display: flex;
+					align-items: center;
+					justify-content: center;
+					max-height: 170px;
+					background: linear-gradient(to top, #fff 0, #ffffffb3 55%, #fff6 100%);
+
+					&_button {
+						display: flex;
+						align-items: center;
+						gap: 8px;
+						padding: 7px 14px;
+						border: 1px solid #e7e7ee;
+						border-radius: 16px;
+						background: #fff;
+						box-shadow: 2px 2px 6px 0 rgba(0, 0, 0, .03);
+						color: #17233a;
+						font-size: 13px;
+						font-weight: 600;
+						transition: all .1s ease-in-out;
+
+						&:hover {
+							background: #f9fafb;
+							box-shadow: 2px 2px 6px 0 rgba(0, 0, 0, .05);
+						}
+
+						&:focus {
+							outline: none;
+						}
+
+						&:focus-visible {
+							box-shadow: 0 0 0 2px #fff, 0 0 0 4px rgba(23, 212, 167, .48);
+						}
+					}
+				}
 			}
 
 			&_logo-dev-link {

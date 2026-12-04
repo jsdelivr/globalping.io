@@ -321,7 +321,7 @@
 					this.resetHeaderInfoEntityWidthCache();
 
 					this.recalculateHeaderInfoLayoutStates({
-						allowShrink: this.shouldAllowResultsBlockShrink(),
+						allowShrink: this.get('scrollableList') && this.shouldAllowResultsBlockShrink(),
 					});
 
 					requestAnimationFrame(() => {
@@ -394,7 +394,7 @@
 				buttonTop: nodeHeaderHeight / 2 - 13,
 			});
 		},
-		// a row with keyboard focus keeps the button, also when scrolling it into view moves another row under the pointer
+		// a keyboard-focused row keeps its button when scrolling moves another row under the pointer
 		showSetLocationButtonOnHover (clientSideId) {
 			if (!this.isSetLocationFocusActive(null) || !document.activeElement.matches(':focus-visible')) {
 				this.showSetLocationButton(clientSideId);
@@ -446,7 +446,6 @@
 			let setLocationButton = this.rootEl.querySelector('.c-gp-results-raw-output_set-location');
 			let setLocationHitarea = this.rootEl.querySelector('.c-gp-results-raw-output_set-location-hitarea');
 
-			// focusing an item scrolls it into view, and its button moves with it
 			if (event?.type === 'scroll') {
 				if (!this.isSetLocationFocusActive(setLocationButton)) {
 					this.set('itemFocused', false);

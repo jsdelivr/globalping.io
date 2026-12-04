@@ -97,7 +97,7 @@
 				<span></span>
 				<span></span>
 				<span></span>
-				{{#if measurementCreatedAt && !measurementErrShown}}
+				{{#if measurementCreatedAt && resultsOutputShown}}
 					<span class="gp_map-block_header_measurement-date">
 						<i class="fa fa-calendar" aria-hidden="true"></i>
 						<span class="sr-only">Measured on</span>
@@ -649,21 +649,21 @@
 				</div>
 			</div>
 
-			{{#if showCreditsErrorBar}}
+			{{#if showCreditsErrorBar && !resultsClosed}}
 				<c-gp-credits-message
 					measurementErrMsg="{{measurementErrMsg}}"
 					rateCreditsData="{{rateCreditsData}}">
 				</c-gp-credits-message>
 			{{/if}}
 
-			{{#if mobileShareResHeaderData && !measurementErrShown}}
+			{{#if mobileShareResHeaderData && resultsOutputShown}}
 				<p class="gp_map-block_test-details">
 					<i class="fa fa-info-circle" aria-hidden="true"></i>
 					Showing <strong>{{mobileShareResHeaderData.type}}</strong> test results for <strong>{{mobileShareResHeaderData.target}}</strong> from {{_.formatDateTime(measurementCreatedAt)}}.
 				</p>
 			{{/if}}
 
-			<div class="gp_map-block_map-wrapper {{#unless showMap}}gp_map-block_map-wrapper_hidden{{/unless}}">
+			<div class="gp_map-block_map-wrapper {{#unless transitionMap}}transition-none{{/unless}} {{#unless showMap || resultsClosed}}gp_map-block_map-wrapper_hidden{{/unless}}">
 				<div id="gp-map" class="gp_map-block_map-wrapper_map"></div>
 
 				{{#if testResults}}
@@ -677,6 +677,7 @@
 
 			{{#if showCreditsData}}
 				<c-gp-credits
+					hidden="{{resultsClosed}}"
 					mapOpened="{{showMap}}"
 					testInProgress="{{testInProgress}}"
 					isInfiniteModeRes="{{isInfiniteModeRes}}"
@@ -685,111 +686,153 @@
 				</c-gp-credits>
 			{{/if}}
 
-			<div class="gp_map-block_results">
-				<div class="gp_map-block_results_content">
-					{{#if measurementErrShown}}
-				<div class="gp_map-block_test-output with-padding">
-					<div class="gp_map-block_test-output_fail-msg">
-						<img width="56"
-							height="56"
-									alt=""
-							src="{{@shared.assetsHost}}/img/fail-icon-big.svg">
-
-								<p role="alert">{{{measurementErrMsg}}}</p>
+			<div class="gp_map-block_results {{#if resultsClosed}}gp_map-block_results_preview{{elseif resultsExpanding}}gp_map-block_results_expanding{{/if}}">
+				{{#if resultsNavShown}}
+					<div class="gp_map-block_results_nav-rail" {{#if resultsNavRailTop !== null}}style="top: {{resultsNavRailTop}}px"{{/if}}>
+						<div class="gp_map-block_results_nav" role="group" aria-label="Results navigation">
+							<button type="button"
+								aria-label="Scroll to top of results"
+								on-click="@this.scrollToResultsStart()">
+								<svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+									<path d="M10 15V5M6 9l4-4 4 4"></path>
+								</svg>
+							</button>
+							<button type="button"
+								aria-label="Scroll to bottom of results"
+								on-click="@this.scrollToResultsEnd()">
+								<svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+									<path d="M10 5v10m4-4-4 4-4-4"></path>
+								</svg>
+							</button>
+							<button type="button"
+								aria-label="Close results"
+								on-click="@this.closeResults()">
+								<svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true" focusable="false">
+									<path d="M6 6l8 8m0-8-8 8"></path>
+								</svg>
+							</button>
+						</div>
 					</div>
-				</div>
-					{{elseif resultsOutputShown}}
-				{{#if measurementBreakdown}}
-					<c-measurement-breakdown
-						breakdown="{{measurementBreakdown}}"
-						showMap="{{showMap}}"
-						toggleMap="{{@this.toggleMap}}">
-					</c-measurement-breakdown>
 				{{/if}}
 
-				<div class="gp_map-block_test-output">
-					<c-gp-results-controls
-						showMap="{{showMap}}"
-						toggleMap="{{@this.toggleMap}}"
-						showMapSwitch="{{!measurementBreakdown}}"
-						targets="{{targetsArr}}"
-						activeTargetIdx="{{activeTargetIdx}}"
-						rawOutputMode="{{rawOutputMode}}"
-						collapseOutput="{{@this.collapseAllRawOutput}}"
-						expandOutput="{{@this.expandAllRawOutput}}"
-						allCollapsed="{{allCollapsed}}"
-						sortOrder="{{sortOrder}}"
-						sortBy="{{sortBy}}"
-						sortByOpts="{{sortByOpts}}"
-					>
-					</c-gp-results-controls>
+				<div class="gp_map-block_results_content"
+					tabindex="-1"
+					role="region"
+					aria-label="Measurement results"
+					{{#if resultsClosed}}inert{{/if}}
+					on-animationend="@this.finishResultsExpand(@event)">
+					{{#if measurementErrShown}}
+						<div class="gp_map-block_test-output with-padding">
+							<div class="gp_map-block_test-output_fail-msg">
+								<img width="56"
+									height="56"
+									alt=""
+									src="{{@shared.assetsHost}}/img/fail-icon-big.svg">
 
-					{{#if rawOutputMode}}
-						<div class="gp_map-block_test-output_raw-output">
-							<c-gp-results-raw-output
-								testReqParams="{{testReqParams}}"
-								preparedTestResults="{{preparedTestResults}}"
-								hiddenTestResults="{{hiddenTestResults}}"
-								hiddenResponseBodies="{{hiddenResponseBodies}}"
-								testInProgress="{{testInProgress}}"
-								isTestStopped="{{isTestStopped}}"
-								scrolledToResId="{{scrolledToResId}}"
-								currSearchLocation="{{mainOptions.location}}"
-								measurementsMetadata="{{measurementsMetadata}}"
+								<p role="alert">{{{measurementErrMsg}}}</p>
+							</div>
+						</div>
+					{{elseif resultsOutputShown}}
+						{{#if measurementBreakdown}}
+							<c-measurement-breakdown
+								breakdown="{{measurementBreakdown}}"
+								showMap="{{showMap}}"
+								toggleMap="{{@this.toggleMap}}">
+							</c-measurement-breakdown>
+						{{/if}}
+
+						<div class="gp_map-block_test-output">
+							<c-gp-results-controls
+								showMap="{{showMap}}"
+								toggleMap="{{@this.toggleMap}}"
+								showMapSwitch="{{!measurementBreakdown}}"
+								targets="{{targetsArr}}"
 								activeTargetIdx="{{activeTargetIdx}}"
-								targetsCnt="{{targetsArr.length}}"
-								isInfiniteModeRes="{{isInfiniteModeRes}}"
-								screenWidth="{{screenWidth}}"
+								rawOutputMode="{{rawOutputMode}}"
+								collapseOutput="{{@this.collapseAllRawOutput}}"
+								expandOutput="{{@this.expandAllRawOutput}}"
+								allCollapsed="{{allCollapsed}}"
 								sortOrder="{{sortOrder}}"
 								sortBy="{{sortBy}}"
-								showingNetworkLogos="{{showingNetworkLogos}}"
-								responseBodyCharWidth="{{responseBodyCharWidth}}"
-								expandAllRawOutput="{{@this.expandAllRawOutput}}">
-							</c-gp-results-raw-output>
+								sortByOpts="{{sortByOpts}}"
+							>
+							</c-gp-results-controls>
+
+							{{#if rawOutputMode}}
+								<div class="gp_map-block_test-output_raw-output">
+									<c-gp-results-raw-output
+										testReqParams="{{testReqParams}}"
+										preparedTestResults="{{preparedTestResults}}"
+										hiddenTestResults="{{hiddenTestResults}}"
+										hiddenResponseBodies="{{hiddenResponseBodies}}"
+										testInProgress="{{testInProgress}}"
+										isTestStopped="{{isTestStopped}}"
+										scrolledToResId="{{scrolledToResId}}"
+										currSearchLocation="{{mainOptions.location}}"
+										measurementsMetadata="{{measurementsMetadata}}"
+										activeTargetIdx="{{activeTargetIdx}}"
+										targetsCnt="{{targetsArr.length}}"
+										isInfiniteModeRes="{{isInfiniteModeRes}}"
+										screenWidth="{{screenWidth}}"
+										sortOrder="{{sortOrder}}"
+										sortBy="{{sortBy}}"
+										showingNetworkLogos="{{showingNetworkLogos}}"
+										responseBodyCharWidth="{{responseBodyCharWidth}}"
+										expandAllRawOutput="{{@this.expandAllRawOutput}}">
+									</c-gp-results-raw-output>
+								</div>
+							{{else}}
+								<div class="gp_map-block_test-output_table-output">
+									<c-gp-results-table-output
+										testReqParams="{{testReqParams}}"
+										testType="{{testReqParams.type}}"
+										testInProgress="{{testInProgress}}"
+										preparedTestResults="{{preparedTestResults}}"
+										tableColumns="{{tableColumns}}"
+										targetsCnt="{{targetsArr.length}}"
+										currSearchLocation="{{mainOptions.location}}"
+										measurementsMetadata="{{measurementsMetadata}}"
+										isInfiniteModeRes="{{isInfiniteModeRes}}"
+										sortOrder="{{sortOrder}}"
+										sortBy="{{sortBy}}">
+									</c-gp-results-table-output>
+								</div>
+							{{/if}}
+
 						</div>
 					{{else}}
-						<div class="gp_map-block_test-output_table-output">
-							<c-gp-results-table-output
-								testReqParams="{{testReqParams}}"
-								testType="{{testReqParams.type}}"
-								testInProgress="{{testInProgress}}"
-								preparedTestResults="{{preparedTestResults}}"
-								tableColumns="{{tableColumns}}"
-								targetsCnt="{{targetsArr.length}}"
-								currSearchLocation="{{mainOptions.location}}"
-								measurementsMetadata="{{measurementsMetadata}}"
-								isInfiniteModeRes="{{isInfiniteModeRes}}"
-								sortOrder="{{sortOrder}}"
-								sortBy="{{sortBy}}">
-							</c-gp-results-table-output>
+						<div class="gp_map-block_test-output with-padding">
+							<div class="gp_map-block_test-output_info">
+								<div class="gp_map-block_test-output_info_text">
+									<img width="56"
+										height="56"
+										alt=""
+										src="{{@shared.assetsHost}}/img/bulb-icon.svg">
+
+									<p>
+										Run a global latency test! Benchmark your CDN provider and understand how the network performs!
+										Compare DNS providers to find the fastest one globally or in your region.
+										Run network tests globally or from specific locations and regions.
+										Debug and troubleshoot your networking problems and share the test results with others!
+									</p>
+								</div>
+								<c-test-examples onExampleClick="{{@this.onExampleClick}}"></c-test-examples>
+							</div>
 						</div>
 					{{/if}}
-
 				</div>
-			{{else}}
-				<div class="gp_map-block_test-output with-padding">
-					<div class="gp_map-block_test-output_info">
-						<div class="gp_map-block_test-output_info_text">
-							<img width="56"
-								height="56"
-										alt=""
-								src="{{@shared.assetsHost}}/img/bulb-icon.svg">
 
-							<p>
-								Run a global latency test! Benchmark your CDN provider and understand how the network performs!
-								Compare DNS providers to find the fastest one globally or in your region.
-								Run network tests globally or from specific locations and regions.
-								Debug and troubleshoot your networking problems and share the test results with others!
-							</p>
-						</div>
-						<c-test-examples onExampleClick="{{@this.onExampleClick}}"></c-test-examples>
+				{{#if resultsClosed || resultsExpanding}}
+					<div class="gp_map-block_results_overlay" {{#if resultsExpanding}}inert{{/if}}>
+						<button type="button" class="gp_map-block_results_overlay_button" on-click="@this.openResults()">
+							<i class="fa fa-expand" aria-hidden="true"></i>
+							View results
+						</button>
 					</div>
-				</div>
-			{{/if}}
-				</div>
+				{{/if}}
 			</div>
 
-			{{#if testInProgress || testReqParams.id}}
+			{{#if (testInProgress || testReqParams.id) && !resultsClosed}}
 				<c-gp-results-share
 					testReqParams="{{testReqParams}}"
 					measurementsMetadata="{{measurementsMetadata}}"
@@ -802,7 +845,7 @@
 					activeTargetIdx="{{activeTargetIdx}}">
 				</c-gp-results-share>
 			{{/if}}
-			{{#if rawOutputMode && showingNetworkLogos}}
+			{{#if rawOutputMode && showingNetworkLogos && !resultsClosed}}
 				<a class="gp_map-block_logo-dev-link" href="https://logo.dev" target="_blank" rel="noopener noreferrer">Network logos provided by Logo.dev</a>
 			{{/if}}
 		</div>
@@ -1731,6 +1774,11 @@
 	const MAX_SMOOTH_SCROLL_DISTANCE = 10000;
 	const MAX_SMOOTH_SCROLL_DURATION = 1480;
 
+	const clampWindowScrollTop = top => Math.max(0, Math.min(top, document.documentElement.scrollHeight - window.innerHeight));
+
+	// a rail button starts its own scroll, and Chromium drops a smooth scroll issued right after stopping one with the same target
+	const isResultsNavPress = event => (event.type === 'pointerdown' || event.key === 'Enter' || event.key === ' ') && !!event.target.closest('.gp_map-block_results_nav button');
+
 	const getMarkerSize = (probeCount, zoom) => {
 		let size = {
 			svgWidth: 16,
@@ -1771,7 +1819,6 @@
 	let mapScrollFrame;
 	let windowScrollFrame;
 
-
 	component.exports = {
 		decorators: {
 			clipboard,
@@ -1794,6 +1841,11 @@
 					...INITIAL_MAIN_OPTS_VALUES,
 				},
 				showMap: true,
+				transitionMap: true,
+				resultsClosed: false,
+				closeResultsOnLoad: false,
+				resultsExpanding: false,
+				resultsNavRailTop: null,
 				infiniteSwitchEnabled: false,
 				showMeasurementOpts: false,
 				dnsTypesList: [ 'A', 'AAAA', 'ANY', 'CNAME', 'DNSKEY', 'DS', 'MX', 'NS', 'NSEC', 'PTR', 'RRSIG', 'SOA', 'TXT', 'SRV', 'SVCB' ],
@@ -1940,6 +1992,12 @@
 					&& !!(this.get('rawOutputMode') || this.get('allTargetsResultsPrepared'))
 					&& !this.get('measurementErrShown');
 			},
+			resultsClosable () {
+				return this.get('resultsOutputShown') && this.get('preparedTestResults')?.length > 0;
+			},
+			resultsNavShown () {
+				return !this.get('resultsClosed') && this.get('resultsClosable');
+			},
 			allTargetsResultsPrepared () {
 				let preparedTestResults = this.get('preparedTestResults') || [];
 				let expectedTargetsCnt = this.get('expectedTargetsCnt');
@@ -1999,9 +2057,25 @@
 
 				listeners.screenWidthListener(this);
 
-				[ 'pointerdown', 'keydown', 'wheel' ].forEach(event => listeners.addManagedListener(this, document, event, () => this.stopSmoothScroll()));
+				// user input takes over from a pending landing or a running smooth scroll
+				[ 'pointerdown', 'keydown', 'wheel' ].forEach(type => listeners.addManagedListener(this, document, type, (event) => {
+					this.sharedLandingObserver?.cancel();
+
+					if (!isResultsNavPress(event)) {
+						this.stopSmoothScroll();
+					}
+				}));
+
+				listeners.addManagedListener(this, window, 'scrollend', () => this.finishSmoothScroll());
 
 				this.mapBlockEl = this.find('.gp_map-block');
+
+				this.resultsResizeObserver = new ResizeObserver(() => {
+					this.updateResultsNavLayout();
+					this.retargetSmoothScroll();
+				});
+
+				this.resultsResizeObserver.observe(this.mapBlockEl.querySelector('.gp_map-block_results_content'));
 			}
 		},
 		oninit () {
@@ -2049,6 +2123,8 @@
 				if (map === 'hidden') {
 					this.set('showMap', false);
 				}
+
+				this.set('closeResultsOnLoad', this.get('results') === 'hidden' && qsMeasurementIdsArr.length > 0);
 
 				let nonDefaultDisplayValue = isMultiEpMeas || isInfiniteMeas ? 'raw' : 'table';
 
@@ -2170,6 +2246,15 @@
 					}
 
 					app.router.replaceQueryParam('map', showMap ? null : 'hidden', this);
+				});
+
+				// persist closed results in the URL
+				this.observe('resultsClosed closeResultsOnLoad awaitingMeasurementId', () => {
+					if (this.get('closeResultsOnLoad') || this.get('awaitingMeasurementId')) {
+						return;
+					}
+
+					app.router.replaceQueryParam('results', this.get('resultsClosed') ? 'hidden' : null, this);
 				});
 
 				this.observe('preparedTestResults', (preparedTestResults, prevPreparedTestResults) => {
@@ -2622,6 +2707,54 @@
 						this.handleDropDownRunTestBtnNav();
 					}
 				});
+
+				this.observe('resultsClosable', (resultsClosable) => {
+					if (!resultsClosable) {
+						this.set('resultsClosed', false);
+					} else if (this.get('closeResultsOnLoad')) {
+						this.skipMapTransition();
+
+						this.set({
+							closeResultsOnLoad: false,
+							resultsClosed: true,
+						});
+					}
+				}, { init: false });
+
+				// a shared link lands on its results or error once they show; desktop already lands on open results on load
+				if (qsMeasurementIdsArr.length) {
+					this.sharedLandingObserver = this.observe('resultsOutputShown measurementErrShown', () => {
+						let shareResFlow = this.get('shareResFlow');
+
+						if (shareResFlow && !this.get('resultsOutputShown') && !this.get('measurementErrShown')) {
+							return;
+						}
+
+						this.sharedLandingObserver.cancel();
+
+						if (shareResFlow) {
+							requestAnimationFrame(() => {
+								let isPhoneViewport = _.isPhoneViewport();
+								let resultsEl = this.mapBlockEl.querySelector('.gp_map-block_results');
+
+								if (this.get('measurementErrShown')) {
+									this.scrollToMeasurementError();
+								} else if (!isPhoneViewport && this.get('resultsClosed')) {
+									this.scrollWindowTo(this.getBlockScrollTopShowing(resultsEl.querySelector('.gp_map-block_results_overlay_button')));
+								} else {
+									this.scrollToMeasurement();
+								}
+							});
+						}
+					}, { init: false });
+				}
+
+				// desktop lands a form run on the block top, which can leave its error below the map
+				this.observe('measurementErrShown', (measurementErrShown) => {
+					if (measurementErrShown && !this.get('shareResFlow') && !_.isPhoneViewport()) {
+						requestAnimationFrame(() => this.get('measurementErrShown') && this.scrollToMeasurementError());
+					}
+				}, { init: false });
 			}
 		},
 		oncomplete () {
@@ -2643,7 +2776,7 @@
 				let measurement = this.get('measurement');
 				let location = this.get('location');
 
-				if (measurement && !_.isPhoneViewport()) {
+				if (measurement && !_.isPhoneViewport() && !this.get('closeResultsOnLoad')) {
 					this.scrollToMeasurement();
 				}
 
@@ -2667,6 +2800,7 @@
 			}
 		},
 		onunrender () {
+			this.resultsResizeObserver?.disconnect();
 			this.set('activeTestRunId', this.get('activeTestRunId') + 1);
 			let gmapsIdleListener = this.get('gmapsIdleListener');
 
@@ -2710,6 +2844,7 @@
 			this.get('testReqCancelFn')?.forEach(cancel => cancel?.());
 			this.set('testReqCancelFn', []);
 			this.set('qsMeasurementIdsArr', []);
+			this.set('closeResultsOnLoad', false);
 			this.set('testInProgress', false);
 			this.set('isTestStopped', true);
 
@@ -2799,6 +2934,7 @@
 				testReqParams: { ...reqParams, target: targetsArr[0] },
 				testResults: null,
 				preparedTestResults: [],
+				closeResultsOnLoad: false,
 			});
 
 			this.set('markersData', null);
@@ -3279,8 +3415,16 @@
 			});
 		},
 		handleSeeResults (clientSideId) {
+			if (this.get('resultsClosed') && !this.get('showMap')) {
+				// collapse a hidden map instantly so the result is measured at its final position
+				this.skipMapTransition();
+			}
+
 			// this prop will be passed to c-gp-results-raw-output in order for it to show the specific result element if it was hidden
-			this.set('scrolledToResId', clientSideId);
+			this.set({
+				resultsClosed: false,
+				scrolledToResId: clientSideId,
+			});
 
 			let resultEl = this.mapBlockEl.querySelector(`.gp_map-block_results_content .item-id-${clientSideId}`);
 
@@ -3378,7 +3522,6 @@
 			return new Promise((resolve, reject) => {
 				let cancelled = false;
 				let timeout = null;
-				let loaded = false;
 
 				let cancel = () => {
 					cancelled = true;
@@ -3529,12 +3672,6 @@
 							this.set('_measurementOgTitle', getMeasurementTitle(isInfiniteMeas ? responses.slice(0, 1) : responses));
 						}
 
-						if (isFirstShareReq && !loaded && _.isPhoneViewport()) {
-							requestAnimationFrame(() => this.scrollToMeasurement());
-						}
-
-						loaded = true;
-
 						// handle infinite test flow, once at least one probe is finished we should run measurement again
 						if (this.get('shareResFlow') === false && isInfiniteMeas && testRes.results.some(r => r.result.status === 'finished')) {
 							let infiniteMeasIds = this.get('infiniteMeasIds');
@@ -3591,10 +3728,6 @@
 								prevProbesMeasId: null,
 								runTestBtnText: 'Run Test',
 							});
-
-							if (isFirstShareReq && !loaded && _.isPhoneViewport()) {
-								requestAnimationFrame(() => this.scrollIntoViewAtOffset(this.mapBlockEl.querySelector('.gp_map-block_results'), 'end'));
-							}
 						} else {
 							this.set('measurementErrMsg', 'An unexpected error occurred. Please try again later.');
 						}
@@ -3895,52 +4028,222 @@
 				this.scrollIntoViewAtOffset(this.mapBlockEl, 'start');
 			}
 		},
+		// the block top, scrolled further if the element would end below the viewport
+		getBlockScrollTopShowing (el) {
+			return Math.max(this.getScrollTopAtOffset(this.mapBlockEl, 'start'), this.getScrollTopAtOffset(el, 'end'));
+		},
+		scrollToMeasurementError () {
+			let resultsEl = this.mapBlockEl.querySelector('.gp_map-block_results');
+
+			if (_.isPhoneViewport()) {
+				this.scrollIntoViewAtOffset(resultsEl, 'end');
+			} else {
+				this.scrollWindowTo(this.getBlockScrollTopShowing(resultsEl));
+			}
+		},
+		scrollToResultsStart () {
+			this.scrollToMeasurement();
+			this.mapBlockEl.querySelector('.gp_map-block_results_content').focus({ preventScroll: true });
+		},
+		scrollToResultsEnd () {
+			this.scrollIntoViewAtOffset(this.mapBlockEl, 'end');
+			this.mapBlockEl.querySelector('.c-gp-results-share')?.focus({ preventScroll: true });
+		},
 		getScrollTopAtOffset (el, block) {
 			let { top, bottom } = el.getBoundingClientRect();
 
 			return window.scrollY + (block === 'start' ? top - SCROLL_EDGE_OFFSET : bottom + SCROLL_EDGE_OFFSET - window.innerHeight);
 		},
 		scrollIntoViewAtOffset (el, block) {
-			this.scrollWindowTo(this.getScrollTopAtOffset(el, block));
+			this.scrollWindowTo(this.getScrollTopAtOffset(el, block), { anchor: { el, block } });
 		},
-		scrollWindowTo (top) {
-			cancelAnimationFrame(windowScrollFrame);
-			this.smoothScrolling = !_.prefersReducedMotion();
+		scrollWindowTo (top, { anchor = null, instant = false } = {}) {
+			let targetTop = clampWindowScrollTop(top);
+			let smooth = !instant && !_.prefersReducedMotion() && Math.abs(targetTop - window.scrollY) >= 1;
+			let long = smooth && Math.abs(targetTop - window.scrollY) > MAX_SMOOTH_SCROLL_DISTANCE;
 
-			if (this.smoothScrolling && Math.abs(top - window.scrollY) > MAX_SMOOTH_SCROLL_DISTANCE) {
-				this.animateLongScroll(top);
+			cancelAnimationFrame(windowScrollFrame);
+
+			// without scrollend, the end of a native smooth scroll is unknown, so it can't follow its anchor
+			this.activeSmoothScroll = smooth ? { top: targetTop, anchor: long || 'onscrollend' in window ? anchor : null, long } : null;
+
+			if (long) {
+				this.animateLongScroll();
 			} else {
-				window.scrollTo({ top, behavior: this.smoothScrolling ? 'smooth' : 'auto' });
+				window.scrollTo({ top: targetTop, behavior: smooth ? 'smooth' : 'auto' });
 			}
 		},
-		// a longer native smooth scroll outruns rasterization and blanks the viewport, so this plays the longest one and skips the rest of the distance at its midpoint
-		animateLongScroll (top) {
-			let start = window.scrollY;
-			let direction = Math.sign(top - start);
+		// a smooth scroll keeps its absolute target, which goes stale when results grow during polling
+		retargetSmoothScroll () {
+			let activeSmoothScroll = this.activeSmoothScroll;
+			let anchor = activeSmoothScroll?.anchor;
+
+			if (!anchor) {
+				return;
+			}
+
+			let top = clampWindowScrollTop(this.getScrollTopAtOffset(anchor.el, anchor.block));
+
+			if (Math.abs(top - activeSmoothScroll.top) < 1) {
+				return;
+			}
+
+			if (activeSmoothScroll.long) {
+				activeSmoothScroll.top = top;
+			} else {
+				this.scrollWindowTo(top, { anchor });
+			}
+		},
+		// each step of a long scroll ends a scroll too, and the long scroll finishes by itself
+		finishSmoothScroll () {
+			if (!this.activeSmoothScroll?.long) {
+				this.activeSmoothScroll = null;
+			}
+		},
+		// a long native smooth scroll outruns rasterization and blanks the viewport, so play the longest one and skip the rest at its midpoint
+		animateLongScroll () {
+			let activeSmoothScroll = this.activeSmoothScroll;
+			let direction = Math.sign(activeSmoothScroll.top - window.scrollY);
+			let start;
+			let position;
+			let scrollHeight;
 			let startTime;
 
 			let step = (now) => {
+				let drift = window.scrollY - (position ?? window.scrollY);
+				let currentScrollHeight = document.documentElement.scrollHeight;
+
+				// scroll anchoring moves the page when the content resizes, any other scroll interrupts
+				if (Math.abs(drift) >= 1 && currentScrollHeight === scrollHeight) {
+					this.activeSmoothScroll = null;
+					return;
+				}
+
+				start = (start ?? window.scrollY) + drift;
+				activeSmoothScroll.top += drift;
+				scrollHeight = currentScrollHeight;
 				startTime ??= now;
 
 				let progress = Math.min((now - startTime) / MAX_SMOOTH_SCROLL_DURATION, 1);
 				let distance = MAX_SMOOTH_SCROLL_DISTANCE * _.easeNativeScroll(progress);
-				let position = distance < MAX_SMOOTH_SCROLL_DISTANCE / 2 ? start + direction * distance : top - direction * (MAX_SMOOTH_SCROLL_DISTANCE - distance);
 
-				window.scrollTo({ top: position, behavior: 'auto' });
+				window.scrollTo({ top: distance < MAX_SMOOTH_SCROLL_DISTANCE / 2 ? start + direction * distance : activeSmoothScroll.top - direction * (MAX_SMOOTH_SCROLL_DISTANCE - distance), behavior: 'auto' });
+				position = window.scrollY;
 
 				if (progress < 1) {
 					windowScrollFrame = requestAnimationFrame(step);
+				} else {
+					this.activeSmoothScroll = null;
 				}
 			};
 
 			windowScrollFrame = requestAnimationFrame(step);
 		},
-		// user input takes over, which a native smooth scroll doesn't allow
+		// a native smooth scroll doesn't stop for user input by itself
 		stopSmoothScroll () {
-			if (this.smoothScrolling) {
-				this.smoothScrolling = false;
-				cancelAnimationFrame(windowScrollFrame);
-				window.scrollTo({ top: window.scrollY, behavior: 'auto' });
+			if (this.activeSmoothScroll) {
+				this.scrollWindowTo(window.scrollY, { instant: true });
+			}
+		},
+		openResults () {
+			let resultsEl = this.mapBlockEl.querySelector('.gp_map-block_results');
+			let resultsTop = resultsEl.getBoundingClientRect().top;
+
+			// a fade-in still running fades back out from where it got
+			resultsEl.querySelector('.gp_map-block_results_overlay').getAnimations().forEach(animation => animation.reverse());
+
+			this.set({
+				resultsExpanding: !_.prefersReducedMotion(),
+				resultsClosed: false,
+			});
+
+			// keep the results in place while the credits appear above them, but don't scroll above the block top
+			requestAnimationFrame(() => {
+				let previewScrollTop = window.scrollY + resultsEl.getBoundingClientRect().top - resultsTop;
+
+				window.scrollTo(0, Math.max(previewScrollTop, Math.min(window.scrollY, this.getScrollTopAtOffset(this.mapBlockEl, 'start'))));
+				resultsEl.querySelector('.gp_map-block_results_content').focus({ preventScroll: true });
+
+				let mapWrapper = this.mapBlockEl.querySelector('.gp_map-block_map-wrapper');
+				let { top: mapTop, bottom: mapBottom } = mapWrapper.getBoundingClientRect();
+
+				if (!this.get('showMap') && mapTop < 0) {
+					this.keepContentBelowMapInPlace(mapWrapper, mapBottom + window.scrollY);
+				}
+			});
+		},
+		closeResults () {
+			let resultsEl = this.mapBlockEl.querySelector('.gp_map-block_results');
+			let { top: resultsTop, bottom: resultsBottom } = resultsEl.getBoundingClientRect();
+			let resultsStartInView = resultsTop >= 0;
+			let animateClose = resultsStartInView && !_.prefersReducedMotion();
+
+			if (!resultsStartInView) {
+				this.skipMapTransition();
+			}
+
+			// the preview height transitions from the visible part of the results, so lay that out first
+			if (animateClose) {
+				resultsEl.style.maxHeight = `${Math.min(resultsBottom, window.innerHeight) - resultsTop}px`;
+			}
+
+			this.set({
+				resultsExpanding: false,
+				resultsClosed: true,
+			});
+
+			if (animateClose) {
+				resultsEl.getBoundingClientRect();
+				resultsEl.style.maxHeight = '';
+			}
+
+			requestAnimationFrame(() => {
+				let overlayEl = resultsEl.querySelector('.gp_map-block_results_overlay');
+				let viewResultsBtn = overlayEl.querySelector('.gp_map-block_results_overlay_button');
+
+				viewResultsBtn.focus({ preventScroll: true });
+				overlayEl.getAnimations().forEach(animation => animation.cancel());
+
+				if (animateClose) {
+					overlayEl.animate({ opacity: [ 0, 1 ] }, { duration: 200, delay: 120, easing: 'ease-out', fill: 'backwards' });
+				}
+
+				// jump, as scrolling up from the collapsed results would pass the sections below them
+				if (!resultsStartInView) {
+					this.scrollWindowTo(Math.min(this.getBlockScrollTopShowing(viewResultsBtn), window.scrollY), { instant: true });
+					return;
+				}
+
+				let shift = resultsEl.getBoundingClientRect().top - resultsTop;
+
+				// keep the results in place while the credits above them hide
+				if (shift) {
+					this.scrollWindowTo(window.scrollY + shift, { instant: true });
+				}
+
+				let mapWrapper = this.mapBlockEl.querySelector('.gp_map-block_map-wrapper');
+
+				// wait for a hidden map to grow in, as it pushes the button down
+				Promise.allSettled([ ...mapWrapper.getAnimations(), ...resultsEl.getAnimations() ].map(animation => animation.finished)).then(() => {
+					if (this.get('resultsClosed') && viewResultsBtn.getBoundingClientRect().bottom > window.innerHeight) {
+						this.scrollIntoViewAtOffset(viewResultsBtn, 'end');
+					}
+				});
+			});
+		},
+		skipMapTransition () {
+			this.set('transitionMap', false);
+			requestAnimationFrame(() => requestAnimationFrame(() => this.set('transitionMap', true)));
+		},
+		updateResultsNavLayout () {
+			let contentEl = this.mapBlockEl.querySelector('.gp_map-block_results_content');
+			let controlsEl = contentEl.querySelector('.c-gp-results-controls');
+
+			this.set('resultsNavRailTop', _.isPhoneViewport() && controlsEl ? controlsEl.getBoundingClientRect().bottom - contentEl.getBoundingClientRect().top : null);
+		},
+		finishResultsExpand (event) {
+			if (event.target === event.currentTarget) {
+				this.set('resultsExpanding', false);
 			}
 		},
 		updateMapMarkerWithIW (marker, markerData, currentMarkerIdx) {
@@ -4121,13 +4424,10 @@
 					targetsArr[0],
 				);
 
-				this.set('measurementErrMsg', measurementErrMsg);
+				let showCreditsErrorBar = !!testResults && (isSecondTarget || isInfiniteModeRes);
 
-				if (testResults && (isSecondTarget || isInfiniteModeRes)) {
-					this.set('showCreditsErrorBar', true);
-				} else {
-					this.set('showCreditsData', false);
-				}
+				// set together, so the message doesn't briefly show as an error in place of the results
+				this.set(showCreditsErrorBar ? { measurementErrMsg, showCreditsErrorBar } : { measurementErrMsg, showCreditsData: false });
 			} else if (err.error?.type === 'validation_error') {
 				let measurementOptsErr = Object.keys(err.error.params || {}).some(key => key.split('.')[0] === 'measurementOptions');
 				let inputErrors = _.parseValidationErrors(err.error, isSecondTarget && targetsArr[1]);

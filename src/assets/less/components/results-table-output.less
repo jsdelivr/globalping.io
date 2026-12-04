@@ -259,7 +259,6 @@
 				.results-table_row_stats_subrow_cell {
 					@media (max-width: @screen-md-max) {
 						min-width: 0;
-						padding-right: 16px;
 						padding-left: 16px;
 					}
 				}
@@ -593,6 +592,10 @@
 					padding: 0 16px 0 10px;
 					min-height: 32px;
 					border-bottom: 0;
+
+					@media (min-width: @screen-sm-min) and (max-width: @screen-md-max) {
+						padding-right: 24px;
+					}
 
 					@media (min-width: @screen-lg-min) {
 						display: table-cell;
