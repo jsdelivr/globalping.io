@@ -33,6 +33,34 @@ module.exports = {
 		return screen.width <= screenType.mobile;
 	},
 
+	isPhoneViewport () {
+		return window.matchMedia(`(max-width: ${screenType.tablet - 1}px)`).matches;
+	},
+
+	prefersReducedMotion () {
+		return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+	},
+
+	// Chrome's native smooth scroll timing, cubic-bezier(.4, 0, 0, 1)
+	easeNativeScroll (progress) {
+		let low = 0;
+		let high = 1;
+
+		for (let i = 0; i < 20; i++) {
+			let mid = (low + high) / 2;
+
+			if (1.2 * mid * (1 - mid) ** 2 + mid ** 3 < progress) {
+				low = mid;
+			} else {
+				high = mid;
+			}
+		}
+
+		let t = (low + high) / 2;
+
+		return t * t * (3 - 2 * t);
+	},
+
 	formatDate (date, format = 'long') {
 		if (!date) {
 			return '';

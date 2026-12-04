@@ -32,12 +32,18 @@
 		display: flex;
 		flex-direction: column;
 		width: 100%;
-		height: auto;
-		max-height: fit-content;
-		overflow-y: auto;
 
-		&.scroll-disabled {
-			overflow-y: hidden;
+		&.scrollable {
+			max-height: fit-content;
+			overflow-y: auto;
+
+			&.scroll-disabled {
+				overflow-y: hidden;
+			}
+		}
+
+		&:not(.scrollable) {
+			will-change: transform;
 		}
 
 		@media (min-width: @screen-sm-min) {
@@ -154,7 +160,6 @@
 
 							.c-gp-results-raw-output_list_item_header_info_entity {
 								margin-left: 12px;
-								max-width: 100%;
 							}
 
 							&:not(:has(.gp-tls-details)) {
@@ -229,9 +234,7 @@
 
 						&_entity {
 							flex: 1 1 0;
-							min-width: 0;
 							margin-left: 0;
-							max-width: calc(50% - 4px);
 						}
 
 						&_arrow {
@@ -281,11 +284,14 @@
 						font-size: 13px;
 						line-height: 24px;
 						flex-shrink: 0;
+						min-width: 0;
+						max-width: 100%;
 						box-shadow: 2px 2px 6px 0 rgba(0, 0, 0, .03);
 						margin-right: auto;
 
 						@media (max-width: @screen-xs-max) {
 							flex-grow: 1;
+							max-width: calc(50% - 4px);
 							height: initial;
 							align-items: start;
 							flex-direction: column;
@@ -294,6 +300,7 @@
 						}
 
 						&_logo-placeholder {
+							flex-shrink: 0;
 							width: 18px !important;
 							height: 18px;
 							display: flex !important;
@@ -306,6 +313,7 @@
 						}
 
 						&_loading-placeholder {
+							flex-shrink: 0;
 							display: block;
 							width: 77px !important;
 							height: 18px;
@@ -326,8 +334,21 @@
 							position: relative;
 							align-items: center;
 							gap: 6px;
+							flex-shrink: 0;
+
+							&:last-child {
+								flex-shrink: 1;
+								min-width: 0;
+							}
+
+							& > span {
+								overflow: hidden;
+								text-overflow: ellipsis;
+								white-space: nowrap;
+							}
 
 							& > .fa {
+								flex-shrink: 0;
 								font-size: 15px;
 								height: 13px;
 								cursor: default;
@@ -349,9 +370,6 @@
 									display: block;
 									width: 100%;
 									min-width: 0;
-									overflow: hidden;
-									text-overflow: ellipsis;
-									white-space: nowrap;
 								}
 
 								& > img {
@@ -361,6 +379,7 @@
 							}
 
 							& > img {
+								flex-shrink: 0;
 								border-radius: 2px;
 							}
 

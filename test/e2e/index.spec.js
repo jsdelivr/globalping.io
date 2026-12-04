@@ -45,8 +45,10 @@ test('Homepage', async ({ page, context }) => {
 	expect(response.ok()).toBeTruthy();
 
 	// test that HTML and GMaps are rendered
+	let map = page.locator('#gp-map > div > div.gm-style');
+
 	await expect(page.getByText('Monitor, debug and benchmark')).toBeVisible();
-	await expect(page.locator('#gp-map > div > div.gm-style')).toBeVisible();
+	await expect(map).toBeVisible();
 
 	// there should be at least one sponsor
 	let sponsors = await page.getByTestId('gp-sponsors');
@@ -79,6 +81,21 @@ test('Homepage', async ({ page, context }) => {
 	let pageUrl = await page.url();
 	await expect(pageUrl).toContain('measurement=');
 
+	// close the results to a preview and open them again; the URL tracks the closed state
+	let closeResultsBtn = page.getByRole('button', { name: 'Close results' });
+	let viewResultsBtn = page.getByRole('button', { name: 'View results' });
+	let resultsPreview = page.locator('.gp_map-block_results_preview');
+
+	await closeResultsBtn.click();
+	await expect(resultsPreview).toBeVisible();
+	await expect(viewResultsBtn).toBeFocused();
+	await expect(page).toHaveURL(url => url.searchParams.get('results') === 'hidden');
+
+	await viewResultsBtn.click();
+	await expect(resultsPreview).not.toBeVisible();
+	await expect(rawResults).toBeVisible();
+	await expect(page).toHaveURL(pageUrl);
+
 	// test map/display controls
 	await expect(displayControls).toBeVisible();
 	await expect(mapSwitch).toBeVisible();
@@ -90,7 +107,7 @@ test('Homepage', async ({ page, context }) => {
 
 	await expect(rawResults).not.toBeVisible();
 	await expect(tableResults).toBeVisible();
-	await expect(page.locator('#gp-map > div > div.gm-style')).not.toBeVisible();
+	await expect(map).not.toBeVisible();
 
 	pageUrl = await page.url();
 	await expect(pageUrl).toContain('map=hidden');
@@ -101,7 +118,18 @@ test('Homepage', async ({ page, context }) => {
 	await page.goto(pageUrl);
 	await expect(rawResults).not.toBeVisible();
 	await expect(tableResults).toBeVisible();
-	await expect(page.locator('#gp-map > div > div.gm-style')).not.toBeVisible();
+	await expect(map).not.toBeVisible();
+
+	// closed results always show the map without changing the map param
+	await closeResultsBtn.click();
+	await expect(resultsPreview).toBeVisible();
+	await expect(map).toBeVisible();
+	await expect(page).toHaveURL(url => url.searchParams.get('results') === 'hidden' && url.searchParams.get('map') === 'hidden');
+
+	await viewResultsBtn.click();
+	await expect(tableResults).toBeVisible();
+	await expect(map).not.toBeVisible();
+	await expect(page).toHaveURL(pageUrl);
 });
 
 test('Header', async ({ page }) => {
