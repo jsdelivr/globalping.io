@@ -1,4 +1,4 @@
-<div class="c-gp-results-share">
+<div class="c-gp-results-share" tabindex="-1">
 	<div class="c-gp-results-share_content">
 		<button as-clipboard data-clipboard-text="{{measurementLink}}" disabled="{{!measurementLink}}">
 			<img width="20" height="20" src="{{@shared.assetsHost}}/img/url-icon.svg">
@@ -120,6 +120,7 @@
 
 			let urlSearchParams = new URLSearchParams(location.search);
 			urlSearchParams.set('measurement', textToCopy);
+			urlSearchParams.delete('results');
 
 			this.set('measurementLink', `${origin}?${urlSearchParams.toString()}`);
 		},
