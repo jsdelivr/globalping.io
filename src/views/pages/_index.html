@@ -2804,9 +2804,9 @@
 			}
 
 			clearTimeout(this.get('runTestBtnDelayTimeout'));
-			cancelAnimationFrame(mapScrollFrame);
 			cancelAnimationFrame(windowScrollFrame);
-			document.documentElement.style.overflowAnchor = '';
+			this.setActiveSmoothScroll(null);
+			this.stopKeepingContentBelowMap();
 			this.get('testReqCancelFn')?.forEach(cancel => cancel?.());
 			this.set('testReqCancelFn', []);
 		},
@@ -3983,8 +3983,7 @@
 			let mapWrapper = this.find('.gp_map-block_map-wrapper');
 			let { top, bottom } = mapWrapper.getBoundingClientRect();
 
-			cancelAnimationFrame(mapScrollFrame);
-			document.documentElement.style.overflowAnchor = '';
+			this.stopKeepingContentBelowMap();
 			this.set('showMap', showMap);
 
 			// Scrolled past the map's top, the content below the map stays in place while the map collapses.
@@ -3994,9 +3993,6 @@
 		},
 		keepContentBelowMapInPlace (mapWrapper, mapBottom) {
 			let startTime;
-
-			// Browser scroll anchoring would apply the same correction a second time.
-			document.documentElement.style.overflowAnchor = 'none';
 
 			let step = (now) => {
 				let correction = Math.round(mapWrapper.getBoundingClientRect().bottom + window.scrollY - mapBottom);
@@ -4008,11 +4004,22 @@
 				if (now - startTime < 300) {
 					mapScrollFrame = requestAnimationFrame(step);
 				} else {
-					document.documentElement.style.overflowAnchor = '';
+					this.stopKeepingContentBelowMap();
 				}
 			};
 
+			cancelAnimationFrame(mapScrollFrame);
 			mapScrollFrame = requestAnimationFrame(step);
+			this.updateScrollAnchoring();
+		},
+		stopKeepingContentBelowMap () {
+			cancelAnimationFrame(mapScrollFrame);
+			mapScrollFrame = null;
+			this.updateScrollAnchoring();
+		},
+		// browser scroll anchoring would apply a programmatic scroll's correction a second time, and WebKit ends a smooth scroll it corrects
+		updateScrollAnchoring () {
+			document.documentElement.style.overflowAnchor = mapScrollFrame || this.activeSmoothScroll ? 'none' : '';
 		},
 		scrollToMeasurement () {
 			if (_.isPhoneViewport()) {
@@ -4055,11 +4062,19 @@
 			let targetTop = clampWindowScrollTop(top);
 			let smooth = !instant && !_.prefersReducedMotion() && Math.abs(targetTop - window.scrollY) >= 1;
 			let long = smooth && Math.abs(targetTop - window.scrollY) > MAX_SMOOTH_SCROLL_DISTANCE;
-
-			cancelAnimationFrame(windowScrollFrame);
+			let activeSmoothScroll = this.activeSmoothScroll;
 
 			// without scrollend, the end of a native smooth scroll is unknown, so it can't follow its anchor
-			this.activeSmoothScroll = smooth ? { top: targetTop, anchor: long || 'onscrollend' in window ? anchor : null, long } : null;
+			anchor = long || 'onscrollend' in window ? anchor : null;
+
+			// WebKit stops a moving native smooth scroll that's started again for the same target after a long task; one that hasn't moved may have been cancelled
+			if (smooth && !long && activeSmoothScroll && !activeSmoothScroll.long && Math.abs(targetTop - activeSmoothScroll.top) < 1 && Math.abs(window.scrollY - activeSmoothScroll.from) >= 1) {
+				activeSmoothScroll.anchor = anchor;
+				return;
+			}
+
+			cancelAnimationFrame(windowScrollFrame);
+			this.setActiveSmoothScroll(smooth ? { top: targetTop, from: window.scrollY, anchor, long } : null);
 
 			if (long) {
 				this.animateLongScroll();
@@ -4090,9 +4105,16 @@
 		},
 		// each step of a long scroll ends a scroll too, and the long scroll finishes by itself
 		finishSmoothScroll () {
-			if (!this.activeSmoothScroll?.long) {
-				this.activeSmoothScroll = null;
+			let activeSmoothScroll = this.activeSmoothScroll;
+
+			// a scrollend before a native smooth scroll moves is still the previous scroll's, e.g. a long scroll's last step
+			if (activeSmoothScroll && !activeSmoothScroll.long && Math.abs(window.scrollY - activeSmoothScroll.from) >= 1) {
+				this.setActiveSmoothScroll(null);
 			}
+		},
+		setActiveSmoothScroll (activeSmoothScroll) {
+			this.activeSmoothScroll = activeSmoothScroll;
+			this.updateScrollAnchoring();
 		},
 		// a long native smooth scroll outruns rasterization and blanks the viewport, so play the longest one and skip the rest at its midpoint
 		animateLongScroll () {
@@ -4100,22 +4122,16 @@
 			let direction = Math.sign(activeSmoothScroll.top - window.scrollY);
 			let start;
 			let position;
-			let scrollHeight;
 			let startTime;
 
 			let step = (now) => {
-				let drift = window.scrollY - (position ?? window.scrollY);
-				let currentScrollHeight = document.documentElement.scrollHeight;
-
-				// scroll anchoring moves the page when the content resizes, any other scroll interrupts
-				if (Math.abs(drift) >= 1 && currentScrollHeight === scrollHeight) {
-					this.activeSmoothScroll = null;
+				// any other scroll interrupts
+				if (position !== undefined && Math.abs(window.scrollY - position) >= 1) {
+					this.setActiveSmoothScroll(null);
 					return;
 				}
 
-				start = (start ?? window.scrollY) + drift;
-				activeSmoothScroll.top += drift;
-				scrollHeight = currentScrollHeight;
+				start ??= window.scrollY;
 				startTime ??= now;
 
 				let progress = Math.min((now - startTime) / MAX_SMOOTH_SCROLL_DURATION, 1);
@@ -4127,7 +4143,7 @@
 				if (progress < 1) {
 					windowScrollFrame = requestAnimationFrame(step);
 				} else {
-					this.activeSmoothScroll = null;
+					this.setActiveSmoothScroll(null);
 				}
 			};
 
