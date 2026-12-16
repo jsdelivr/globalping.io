@@ -15,7 +15,7 @@ const router = new KoaRouter();
 /**
  * Discord app install redirect.
  */
-koaElasticUtils.addRoutes(router, [ [ '/install/discord', '/install/discord' ] ], async (ctx) => {
+koaElasticUtils.addRoutes(router, [ [ '/install/discord' ] ], async (ctx) => {
 	ctx.status = 301;
 	return ctx.redirect('https://discord.com/api/oauth2/authorize?client_id=1005192010283630649&permissions=380104617024&scope=applications.commands%20bot');
 });
@@ -71,18 +71,18 @@ koaElasticUtils.addRoutes(router, [
  * Sitemap.
  */
 koaElasticUtils.addRoutes(router, [
-	[ '/sitemap/:page', '/sitemap/:page' ],
+	[ '/sitemap/:page' ],
 ], globalpingSitemap);
 
 /**
  * OG images.
  */
 koaElasticUtils.addRoutes(router, [
-	[ '/open-graph/image/measurement/:id', '/open-graph/image/measurement/:id' ],
+	[ '/open-graph/image/measurement/:id' ],
 ], ogImage);
 
 koaElasticUtils.addRoutes(router, [
-	[ '/open-graph/image/networks/:id', '/open-graph/image/networks/:id' ],
+	[ '/open-graph/image/networks/:id' ],
 ], ogImage.networkSocialImage);
 
 /**
@@ -252,7 +252,7 @@ koaElasticUtils.addRoutes(router, [
  * Homepage
  */
 koaElasticUtils.addRoutes(router, [
-	[ '/', '/' ],
+	[ '/' ],
 ], async (ctx) => {
 	let path = ctx.path.startsWith('/_') ? '/_404' : ctx.path;
 	let data = {
