@@ -13,6 +13,22 @@ const maxmind = require('maxmind');
 const router = new KoaRouter();
 
 /**
+ * Security contact.
+ */
+koaElasticUtils.addRoutes(router, [ [ '/.well-known/security.txt' ] ], async (ctx) => {
+	let expires = new Date(Date.now() + 180 * 24 * 60 * 60 * 1000);
+
+	ctx.type = 'text/plain';
+	ctx.body = `Contact: mailto:d@globalping.io\nExpires: ${expires.toISOString()}\n`;
+	ctx.set('Cache-Control', 'public, max-age=3600');
+});
+
+koaElasticUtils.addRoutes(router, [ [ '/security.txt' ] ], async (ctx) => {
+	ctx.status = 301;
+	return ctx.redirect('/.well-known/security.txt');
+});
+
+/**
  * Discord app install redirect.
  */
 koaElasticUtils.addRoutes(router, [ [ '/install/discord' ] ], async (ctx) => {
