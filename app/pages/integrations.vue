@@ -239,6 +239,12 @@
 			github: 'joaogalaghar',
 			href: 'https://ca.unraid.net/apps/globalping-probe-1d9khwh1cggkol',
 		},
+		{
+			header: 'Globalping for macOS',
+			description: 'Native macOS client with a menu bar popover',
+			github: 'PavelKopecky',
+			href: 'https://github.com/PavelKopecky/globalping-macos',
+		},
 	];
 </script>
 
