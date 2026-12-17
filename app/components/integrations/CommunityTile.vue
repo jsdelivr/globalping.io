@@ -3,8 +3,12 @@
 		<div class="font-semibold">{{ props.tile.header }}</div>
 
 		<div class="mb-1 flex items-center gap-2">
-			<img alt="" :src="getImageAsset(`/integrations/${props.tile.img}`)" class="size-6 rounded-full">
-			<span>{{ props.tile.author }}</span>
+			<FallbackImage
+				:src="`https://img.jsdelivr.com/github.com/${props.tile.github}.png`"
+				:fallback="getImageAsset('icons/user.svg')"
+				class="size-6 rounded-full"
+			/>
+			<span>{{ props.tile.author ?? props.tile.github }}</span>
 		</div>
 
 		<p class="text-sm">{{ props.tile.description }}</p>
@@ -21,8 +25,8 @@
 	interface CommunityTile {
 		header: string;
 		description: string;
-		author: string;
-		img: string;
+		author?: string;
+		github: string;
 		href: string;
 	}
 
