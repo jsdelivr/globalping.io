@@ -34,7 +34,7 @@ const testAnchor = async (anchor, page) => {
 			});
 		}
 
-		expect(res.ok()).toBeTruthy();
+		expect(res.ok(), `${url} returned HTTP ${res.status()}`).toBeTruthy();
 	} finally {
 		await res?.dispose();
 	}
