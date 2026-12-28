@@ -20,6 +20,11 @@ unitTest('Policy cache reuses documents for five minutes and retries failed refr
 		expect(failed.policyUrl).toContain('Privacy%20Policy.md');
 
 		source = '# Version 1\n\nSee www.example.org';
+		now += 29_999;
+		expect(await read()).toEqual(failed);
+		expect(fetchPolicy.mock.callCount()).toBe(1);
+
+		now++;
 		let [ first ] = await Promise.all([ read(), read() ]);
 		expect(first.policyHtml).toContain('id="id-version-1"');
 		expect(first.policyHtml).toContain('href="https://www.example.org"');

@@ -51,7 +51,7 @@ const refreshPolicy = async (policy, file) => {
 		policy.html = markdown.render(source, { slugger: new GithubSlugger() });
 		policy.expires = Date.now() + CACHE_TTL;
 	} catch (error) {
-		// Avoid blocking every request on GitHub while serving the last good copy.
+		// Avoid blocking every request on GitHub during an outage.
 		policy.expires = Date.now() + 30_000;
 		log.warn(`Failed to refresh ${policy.title}.`, error);
 	} finally {
@@ -63,7 +63,7 @@ module.exports = async (currentPolicy) => {
 	let policy = policies.get(currentPolicy) || policies.get('terms-of-use');
 	let file = `${encodeURIComponent(policy.title)}.md`;
 
-	if (!policy.html || policy.expires <= Date.now()) {
+	if (!policy.expires || policy.expires <= Date.now()) {
 		policy.refresh ||= refreshPolicy(policy, file);
 		await policy.refresh;
 	}
