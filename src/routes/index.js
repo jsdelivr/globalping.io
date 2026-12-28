@@ -5,6 +5,7 @@ const globalpingSitemap = require('../middleware/sitemap');
 const ogImage = require('../middleware/open-graph/image');
 const ogMetadata = require('../middleware/open-graph');
 const logo = require('../middleware/logo');
+const getPolicy = require('../lib/terms');
 const asnDomains = require('../lib/asn-to-domain');
 const ipToNetwork = require('../lib/ip-to-network');
 const { getUsers, getOrganizations, getNetworks, getNetworkToDomainMap } = require('../lib/probe-data');
@@ -40,14 +41,18 @@ koaElasticUtils.addRoutes(router, [ [ '/install/discord' ] ], async (ctx) => {
  * Terms pages
  */
 koaElasticUtils.addRoutes(router, [
-	[ 'terms', '/terms/:currentPolicy' ],
+	[ 'terms', '/terms{/:currentPolicy}' ],
 ], async (ctx) => {
-	let data = {
-		currentPolicy: ctx.params.currentPolicy,
-	};
+	let { currentPolicy = 'terms-of-use' } = ctx.params;
+	let policy = await getPolicy(currentPolicy);
 
-	ctx.body = await ctx.render('pages/terms.html', data);
-	ctx.maxAge = 5 * 60;
+	if (policy.policyHtml) {
+		ctx.maxAge = 5 * 60;
+	} else {
+		ctx.status = 503;
+	}
+
+	ctx.body = await ctx.render('pages/terms.html', { currentPolicy, ...policy });
 });
 
 /**
